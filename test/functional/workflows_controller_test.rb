@@ -1,10 +1,12 @@
 require 'test_helper'
 require 'minitest/mock'
+require 'git_symlink_test_helper'
 
 class WorkflowsControllerTest < ActionController::TestCase
   include AuthenticatedTestHelper
   include SharingFormTestHelper
   include GeneralAuthorizationTestCases
+  include GitSymlinkTestHelper
 
   def setup
     login_as FactoryBot.create(:user)
@@ -2064,5 +2066,59 @@ class WorkflowsControllerTest < ActionController::TestCase
       assert_select 'strong', text: /Runs/, count: 0
     end
   end
-end
 
+  test 'RO-Crate with data entity outside the crate reports error back to user' do
+    crate = symlink_test_crate(image: '../../../../../../../../etc/passwd')
+    zip = Tempfile.new(['outside', '.crate.zip'])
+    Zip::OutputStream.open(zip.path) do |z|
+      z.put_next_entry('ro-crate-metadata.json')
+      z.write(crate.to_json)
+      z.put_next_entry('concat_two_files.ga')
+      z.write('{ "a_galaxy_workflow": "true" }')
+    end
+
+    assert_no_difference('Git::Repository.count') do
+      post :create_from_ro_crate, params: { ro_crate: { data: Rack::Test::UploadedFile.new(zip.path, 'application/zip') } }
+
+      assert_response :unprocessable_entity
+    end
+
+    assert assigns(:crate_extractor).errors.added?(
+      :ro_crate, 'could not be read: Data Entity path is outside the crate: ../../../../../../../../etc/passwd')
+  ensure
+    zip&.close!
+  end
+
+  test 'does not serve diagram symlinked outside a git RO-Crate' do
+    with_outside_secret do |secret|
+      workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+      disable_authorization_checks do
+        add_git_file(workflow.git_version, 'ro-crate-metadata.json', symlink_test_crate(image: 'diagram.svg').to_json)
+        add_git_symlink(workflow.git_version, 'diagram.svg', secret)
+      end
+
+      get :diagram, params: { id: workflow.id }
+
+      assert_response :not_found
+      refute_includes response.body, 'TOP SECRET'
+    end
+  end
+
+  test 'reports error when downloading RO-Crate of git workflow with symlink pointing outside' do
+    with_outside_secret do |secret|
+      workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+      disable_authorization_checks { add_git_symlink(workflow.git_version, 'evil', secret) }
+
+      get :ro_crate, params: { id: workflow.id }
+
+      assert_redirected_to workflow_path(workflow)
+      assert_includes flash[:error], 'resolve to locations outside'
+
+      get :ro_crate, params: { id: workflow.id }, format: :json
+
+      assert_response :unprocessable_entity
+      refute_includes response.body, 'TOP SECRET'
+      assert_includes JSON.parse(response.body)['detail'], 'resolve to locations outside'
+    end
+  end
+end
