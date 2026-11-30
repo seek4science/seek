@@ -8,8 +8,7 @@ class HelpImagesController < ApplicationController
     @help_image = HelpImage.find(params[:id])
     @content_blob = @help_image.content_blob
     image_size = params[:image_size]
-    if image_size
-      @content_blob.resize_image(image_size)
+    if image_size && @content_blob.resize_image(image_size)
       filepath = @content_blob.full_cache_path(image_size)
       headers['Content-Length'] = File.size(filepath).to_s
     else
