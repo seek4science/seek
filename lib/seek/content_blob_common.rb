@@ -124,8 +124,7 @@ module Seek
     def handle_download(disposition = 'attachment', image_size = nil)
       jerm_generated = @asset_version && @asset_version.contributor.nil?
       if @content_blob.file_exists? && !jerm_generated # JERM will try to download first
-        if image_size && @content_blob.is_image_convertable?
-          @content_blob.resize_image(image_size)
+        if image_size && @content_blob.is_image_convertable? && @content_blob.resize_image(image_size)
           filepath = @content_blob.full_cache_path(image_size)
           headers['Content-Length'] = File.size(filepath).to_s
         else

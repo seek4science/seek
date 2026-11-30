@@ -627,6 +627,19 @@ class ContentBlobsControllerTest < ActionController::TestCase
     assert @response.header['Content-Length'].to_i < 2000, 'Image should have been resized'
   end
 
+  test 'falls back to the original file when an image cannot be resized' do
+    data = "%PDF-1.4\n%corrupt - not a valid image or PDF\n"
+    blob = FactoryBot.create(:content_blob, original_filename: 'corrupt.png', content_type: 'image/png', data: data)
+    df = FactoryBot.create(:data_file, policy: FactoryBot.create(:all_sysmo_downloadable_policy), content_blob: blob)
+
+    get :download, params: { data_file_id: df.id, id: blob.id, disposition: 'inline', image_size: '900' }
+
+    assert_response :success
+    assert_equal data, @response.body
+    assert_equal data.bytesize.to_s, @response.header['Content-Length']
+    refute blob.cache_exists?('900')
+  end
+
   test 'can view content of an SVG image file without converting' do
     df = FactoryBot.create(:data_file, policy: FactoryBot.create(:all_sysmo_downloadable_policy),
                              content_blob: FactoryBot.create(:svg_content_blob))
