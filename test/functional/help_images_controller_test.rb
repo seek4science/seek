@@ -49,6 +49,18 @@ class HelpImagesControllerTest < ActionController::TestCase
     end
   end
 
+  test 'should view image unavailable placeholder if image cannot be resized' do
+    with_config_value :internal_help_enabled, true do
+      blob = FactoryBot.create(:content_blob, original_filename: 'corrupt.png', content_type: 'image/png',
+                                              data: "%PDF-1.4\n%corrupt - not a valid image or PDF\n")
+      image = help_documents(:one).images.create!(content_blob: blob)
+      get :view, params: { id: image.id, image_size: '64x64' }
+      assert_response :success
+      assert_equal 'image/svg+xml', @response.media_type
+      assert_equal File.binread(Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH), @response.body
+    end
+  end
+
   private
 
   def picture_file

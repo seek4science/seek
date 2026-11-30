@@ -2,6 +2,8 @@ module Seek
   module ActsAsFleximageExtension
     MAX_SIZE = 1500
     STANDARD_SIZE = 900
+    # shown in place of a resized image when the original can't be read
+    IMAGE_UNAVAILABLE_PATH = Rails.root.join('app', 'assets', 'images', 'image_unavailable.svg').to_s
 
     def self.included(mod)
       mod.extend(ClassMethods)
