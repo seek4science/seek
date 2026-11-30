@@ -124,8 +124,16 @@ module Seek
     def handle_download(disposition = 'attachment', image_size = nil)
       jerm_generated = @asset_version && @asset_version.contributor.nil?
       if @content_blob.file_exists? && !jerm_generated # JERM will try to download first
-        if image_size && @content_blob.is_image_convertable? && @content_blob.resize_image(image_size)
-          filepath = @content_blob.full_cache_path(image_size)
+        filename = @content_blob.original_filename
+        type = @content_blob.content_type || 'application/octet-stream'
+        if image_size && @content_blob.is_image_convertable?
+          if @content_blob.resize_image(image_size)
+            filepath = @content_blob.full_cache_path(image_size)
+          else
+            filepath = Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH
+            filename = File.basename(filepath)
+            type = 'image/svg+xml'
+          end
           headers['Content-Length'] = File.size(filepath).to_s
         else
           filepath = @content_blob.filepath
@@ -133,7 +141,7 @@ module Seek
           headers['Content-Length'] = @content_blob.file_size.to_s
           headers['Content-MD5'] = @content_blob.md5sum if @content_blob.md5sum
         end
-        send_file filepath, filename: @content_blob.original_filename, type: @content_blob.content_type || 'application/octet-stream', disposition: disposition
+        send_file filepath, filename: filename, type: type, disposition: disposition
       elsif @content_blob.url.present?
         begin
           if jerm_generated
