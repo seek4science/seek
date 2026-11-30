@@ -49,12 +49,9 @@ module Seek
       def metadata
         return @metadata if @metadata
         meta = super
-        if @io.is_a?(Pathname)
+        path = local_file_path(@io)
+        if path
           cwl_string = nil
-          path = @io.to_s
-        elsif @io.respond_to?('path')
-          cwl_string = nil
-          path = @io.path
         else
           cwl_string = @io.read
           f = Tempfile.new('cwl')
@@ -66,7 +63,9 @@ module Seek
 
         packed_cwl_string = ''
         err = ''
-        status = Open4.popen4(Seek::Util.python_exec("-m cwltool --skip-schemas --quiet --enable-dev --non-strict --pack #{path}")) do |_pid, _stdin, stdout, stderr|
+        cmd = Seek::Util.python_exec('-m', 'cwltool', '--skip-schemas', '--quiet', '--enable-dev', '--non-strict',
+                                     '--pack', File.absolute_path(path))
+        status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
           while (line = stdout.gets) != nil
             packed_cwl_string << line
           end
@@ -88,6 +87,18 @@ module Seek
       end
 
       private
+
+      # The path of the CWL file on the local filesystem, if it exists.
+      def local_file_path(io)
+        case io
+        when Pathname
+          io.to_s
+        when File, Tempfile
+          io.path
+        when ::ROCrate::Entry
+          io.path # Absolute path within the extracted crate, or nil if it's a remote entry
+        end
+      end
 
       def parse_metadata(existing_metadata, yaml_or_json_string)
         cwl = YAML.load(yaml_or_json_string)

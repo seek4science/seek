@@ -91,4 +91,49 @@ class CWLExtractionTest < ActiveSupport::TestCase
     assert_equal 'record', record_type['type']
     assert_equal [{ 'type' => 'Directory?' }, { 'type' => 'File?' }, { 'type' => 'File?' }], record_type['fields']
   end
+
+  test 'does not execute shell commands embedded in the file path' do
+    marker = "cwl_injection_#{SecureRandom.hex(8)}" # file names can't contain '/', so this is relative to the cwd
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "wf.cwl; touch #{marker}; echo .cwl")
+      FileUtils.cp(open_fixture_file('workflows/rp2-to-rp2path-packed.cwl').path, path)
+
+      metadata = Seek::WorkflowExtractors::CWL.new(Pathname.new(path)).metadata
+
+      refute File.exist?(marker), 'Shell command in file path was executed'
+      assert_equal 5, metadata[:internals][:inputs].length
+    end
+  ensure
+    FileUtils.rm_f(marker) if marker
+  end
+
+  test 'packs the CWL from the git repository, not a server file with the same relative path' do
+    # Git::Blob#path is a path within the repository. A decoy file at the same path relative to the working directory
+    # must not be the one that gets packed.
+    dir = "tmp/cwl_decoy_#{SecureRandom.hex(8)}"
+    repo_path = "#{dir}/main.cwl"
+    FileUtils.mkdir_p(dir)
+    File.write(repo_path, <<~CWL)
+      cwlVersion: v1.0
+      class: Workflow
+      inputs:
+        decoy: string
+      outputs: []
+      steps: []
+    CWL
+
+    git_version = FactoryBot.create(:git_version)
+    disable_authorization_checks do
+      git_version.add_file(repo_path, open_fixture_file('workflows/rp2-to-rp2path-packed.cwl'))
+      git_version.save!
+    end
+
+    metadata = Seek::WorkflowExtractors::CWL.new(git_version.get_blob(repo_path)).metadata
+    input_ids = metadata[:internals][:inputs].map { |i| i[:id] }
+
+    assert_equal 5, input_ids.length
+    refute_includes input_ids, '#main/decoy'
+  ensure
+    FileUtils.rm_rf(dir) if dir
+  end
 end

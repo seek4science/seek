@@ -153,8 +153,8 @@ module Seek
       @_routes ||= Rails.application.routes.url_helpers
     end
 
-    def self.python_exec(cmd)
-      "python#{python_version} #{cmd}"
+    def self.python_exec(*args)
+      ["python#{python_version}", *args.map(&:to_s)]
     end
 
     def self.python_version
