@@ -156,6 +156,9 @@ def load_seek_config_defaults!
 
   #the maximum size, in Mb, for a spreadsheet file that can be extracted and explored
   Seek::Config.default :max_extractable_spreadsheet_size,10
+  #the maximum size, in Mb, for a CSV or TSV file that can be explored. These are parsed entirely in memory
+  #(over 10 times the file size), so keep this modest
+  Seek::Config.default :max_extractable_csv_size,10
   Seek::Config.default :jvm_memory_allocation,'512M'
 
   #the maximum size, in Mb, for a text file that can be indexed for search (too high and the indexing will timeout)
@@ -207,6 +210,7 @@ def load_seek_config_defaults!
   Seek::Config.default :cache_remote_files, true
   Seek::Config.default :max_cachable_size, 20 * 1024 * 1024
   Seek::Config.default :hard_max_cachable_size, 100 * 1024 * 1024
+  Seek::Config.default :cache_max_redis_item_size, 1 * 1024 * 1024
 
   Seek::Config.default :orcid_required, false
 
@@ -228,6 +232,7 @@ def load_seek_config_defaults!
 
   # omniauth settings and behaviour
   Seek::Config.default :omniauth_enabled, false
+  Seek::Config.default :omniauth_skip_login_page, false
   Seek::Config.default :omniauth_user_create, true
   Seek::Config.default :omniauth_user_activate, true
   Seek::Config.default :omniauth_elixir_aai_enabled, false
