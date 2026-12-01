@@ -136,4 +136,29 @@ class CWLExtractionTest < ActiveSupport::TestCase
   ensure
     FileUtils.rm_rf(dir) if dir
   end
+
+  test 'does not include files from outside the workflow directory' do
+    Dir.mktmpdir do |dir|
+      secret = File.join(dir, 'secret.txt')
+      File.write(secret, 'TOP SECRET')
+      cwl = "cwlVersion: v1.0\nclass: Workflow\nlabel: test\ndoc:\n  $include: #{secret}\ninputs: []\noutputs: []\nsteps: []\n"
+
+      metadata = Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).metadata
+
+      assert_equal 'test', metadata[:title]
+      assert_nil metadata[:description]
+    end
+  end
+
+  test 'includes files from within the workflow directory' do
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, 'README.txt'), 'A description')
+      path = File.join(dir, 'workflow.cwl')
+      File.write(path, "cwlVersion: v1.0\nclass: Workflow\ndoc:\n  $include: README.txt\ninputs: []\noutputs: []\nsteps: []\n")
+
+      metadata = Seek::WorkflowExtractors::CWL.new(Pathname.new(path)).metadata
+
+      assert_equal 'A description', metadata[:description]
+    end
+  end
 end

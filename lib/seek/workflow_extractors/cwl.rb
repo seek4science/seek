@@ -49,32 +49,40 @@ module Seek
       def metadata
         return @metadata if @metadata
         meta = super
+        tmp_dir = nil
         path = local_file_path(@io)
         if path
           cwl_string = nil
+          root_dir = cwl_root_dir(path)
         else
           cwl_string = @io.read
-          f = Tempfile.new('cwl')
-          f.binmode
-          f.write(cwl_string)
-          f.rewind
-          path = f.path
+          # Write to an empty directory, so there is nothing else alongside it that the CWL could reference.
+          tmp_dir = Dir.mktmpdir('cwl')
+          path = File.join(tmp_dir, 'workflow.cwl')
+          File.binwrite(path, cwl_string)
+          root_dir = tmp_dir
         end
 
         packed_cwl_string = ''
-        err = ''
-        cmd = Seek::Util.python_exec('-m', 'cwltool', '--skip-schemas', '--quiet', '--enable-dev', '--non-strict',
-                                     '--pack', File.absolute_path(path))
-        status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
-          while (line = stdout.gets) != nil
-            packed_cwl_string << line
+        # cwltool will follow references to any file or URL when packing, so check them first.
+        err = CWLReferenceChecker.new(path, root_dir: root_dir).unsafe_reference
+        if err
+          status = nil
+        else
+          err = ''
+          cmd = Seek::Util.python_exec('-m', 'cwltool', '--skip-schemas', '--quiet', '--enable-dev', '--non-strict',
+                                       '--pack', File.absolute_path(path))
+          status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
+            while (line = stdout.gets) != nil
+              packed_cwl_string << line
+            end
+            err = stderr.read.strip
+            stdout.close
+            stderr.close
           end
-          err = stderr.read.strip
-          stdout.close
-          stderr.close
         end
 
-        if status.success? && packed_cwl_string.length.positive?
+        if status&.success? && packed_cwl_string.length.positive?
           cwl_string = packed_cwl_string
         else
           cwl_string ||= @io.read
@@ -84,6 +92,8 @@ module Seek
         parse_metadata(meta, cwl_string)
 
         @metadata = meta
+      ensure
+        FileUtils.remove_entry(tmp_dir) if tmp_dir
       end
 
       private
@@ -100,16 +110,29 @@ module Seek
         end
       end
 
+      # The directory that the CWL file may reference other files within. For a CWL file in an RO-Crate, this is the root of
+      # the crate (the nearest directory containing the crate's metadata file), otherwise just the file's directory.
+      def cwl_root_dir(path)
+        dir = File.dirname(File.absolute_path(path))
+        if @io.is_a?(::ROCrate::Entry)
+          Pathname.new(dir).ascend do |d|
+            return d.to_s if %w[ro-crate-metadata.json ro-crate-metadata.jsonld].any? { |m| d.join(m).exist? }
+          end
+        end
+
+        dir
+      end
+
       def parse_metadata(existing_metadata, yaml_or_json_string)
         cwl = YAML.load(yaml_or_json_string)
         cwl = (cwl['$graph'].detect { |w| w['id'] == '#main' } || {}) if cwl.key?('$graph')
 
-        if cwl.key?('label')
-          existing_metadata[:title] = cwl['label']
-        end
-        if cwl.key?('doc')
-          existing_metadata[:description] = cwl['doc']
-        end
+        # Ignore any values that aren't text, e.g. unresolved `$include`s
+        label = cwl['label']
+        existing_metadata[:title] = label if label.is_a?(String)
+        doc = cwl['doc']
+        doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String) # `doc` can be a list of strings in CWL
+        existing_metadata[:description] = doc if doc.is_a?(String)
         if cwl.key?('s:license')
           existing_metadata[:license] = Seek::License.normalize(cwl['s:license'])
         end
