@@ -9,10 +9,12 @@ class RdfGenerationQueue < ApplicationRecord
   end
 
   # Queues the RDF to be generated (and sent to the triple store, if one is configured) for every item of every RDF
-  # capable type. Returns the names of any types that couldn't be queued.
+  # capable type, leaving items already queued as they are. Returns the names of any types that couldn't be queued.
   def self.enqueue_all
+    return [] unless queue_enabled?
+
     failed = Seek::Util.rdf_capable_types.sort_by(&:name).filter_map do |type|
-      type.find_in_batches { |batch| enqueue(batch, queue_job: false) }
+      type.in_batches(of: 1000) { |batch| enqueue_ids(type.name, batch.pluck(:id)) }
       nil
     rescue StandardError => e
       Rails.logger.error("Error queuing RDF generation for #{type.name} - #{e.message}")
@@ -21,6 +23,19 @@ class RdfGenerationQueue < ApplicationRecord
     job_class.new.queue_job
     failed
   end
+
+  # Queues the items of item_type with the given ids, with a single insert, skipping any already queued
+  def self.enqueue_ids(item_type, ids)
+    ids -= where(item_type: item_type, item_id: ids).pluck(:item_id)
+    return if ids.empty?
+
+    now = Time.current
+    insert_all(ids.map do |id|
+      { item_type: item_type, item_id: id, priority: DEFAULT_PRIORITY, refresh_dependents: false,
+        created_at: now, updated_at: now }
+    end)
+  end
+  private_class_method :enqueue_ids
 
   def self.job_class
     RdfGenerationJob
