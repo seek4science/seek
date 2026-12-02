@@ -116,22 +116,21 @@ module Seek
         end
       end
 
-      # Removes all of SEEK's statements from the repository, by dropping the public and private graphs and every
-      # item graph. The index graph is dropped last, so an interrupted clear can be repeated.
-      def clear_all
+      # Removes all of SEEK's statements from the repository: drops every item graph, then the public, private and
+      # index graphs. An interrupted clear can be repeated, as the index lists every item graph not yet dropped.
+      def clear_all(batch_size: 500)
         return unless configured?
 
         connect_to_repository
-        graphs = item_graph_uris + aggregate_graph_uris.map { |graph| RDF::URI(graph) }
-        graphs.each_slice(100) do |slice|
-          execute_operations(slice.map { |graph| "DROP SILENT GRAPH #{graph.to_base}" })
-        end
-        execute_operations(["DROP SILENT GRAPH #{item_index_graph_uri.to_base}"])
+        drop_item_graphs(batch_size)
+        graphs = aggregate_graph_uris.map { |graph| RDF::URI(graph) } + [item_index_graph_uri]
+        execute_operations(graphs.map { |graph| drop_graph_operation(graph) })
       end
 
-      # The item graphs recorded in the index graph
-      def item_graph_uris
+      # The item graphs recorded in the index graph, up to limit if given
+      def item_graph_uris(limit: nil)
         q = query.select(:g).distinct.where([:g, RDF::Vocab::DC.isPartOf, :o]).from(item_index_graph_uri)
+        q = q.limit(limit) if limit
         select(q).map { |result| result[:g] }
       end
 
@@ -167,6 +166,30 @@ module Seek
         path ||= item.private_rdf_storage_path if File.exist?(item.private_rdf_storage_path)
         path ||= item.public_rdf_storage_path if File.exist?(item.public_rdf_storage_path)
         path
+      end
+
+      # Drops the item graphs listed in the index, batch_size at a time. Each batch is removed from the index as it is
+      # dropped, so the next query lists the next batch. A graph listed again means it couldn't be removed, so this
+      # raises rather than repeating forever.
+      def drop_item_graphs(batch_size)
+        dropped = []
+        until (batch = item_graph_uris(limit: batch_size)).empty?
+          stuck = batch.map(&:to_s) & dropped
+          raise "Unable to remove item graphs from the index graph: #{stuck.first(5).join(', ')}" if stuck.any?
+
+          execute_operations(batch.flat_map { |item_graph| drop_item_graph_operations(item_graph) })
+          dropped = batch.map(&:to_s)
+        end
+      end
+
+      # Removes the item graph's entry from the index, and drops the graph
+      def drop_item_graph_operations(item_graph)
+        ["DELETE WHERE { GRAPH #{item_index_graph_uri.to_base} { #{item_graph.to_base} ?p ?o } }",
+         drop_graph_operation(item_graph)]
+      end
+
+      def drop_graph_operation(graph)
+        "DROP SILENT GRAPH #{graph.to_base}"
       end
 
       def aggregate_graph_uris
@@ -213,8 +236,7 @@ module Seek
       def remove_operations(item, graphs)
         item_graph = item_graph_uri(item)
         graphs.map { |graph| remove_from_graph_operation(item_graph, RDF::URI(graph)) } +
-          ["DELETE WHERE { GRAPH #{item_index_graph_uri.to_base} { #{item_graph.to_base} ?p ?o } }",
-           "DROP SILENT GRAPH #{item_graph.to_base}"]
+          drop_item_graph_operations(item_graph)
       end
 
       # Removes item_graph's statements from graph, if it was sent there, keeping those another item graph there holds.

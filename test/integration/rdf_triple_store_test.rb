@@ -65,6 +65,38 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
     sop.delete_rdf_file
   end
 
+  test 'clear all in batches' do
+    sops = FactoryBot.create_list(:sop, 2, policy: FactoryBot.create(:public_policy))
+    items = [@project] + sops
+    items.each { |item| @repository.send_rdf(item) }
+    assert_equal 1, @repository.item_graph_uris(limit: 1).count
+    assert_operator @repository.item_graph_uris.count, :>=, items.count
+
+    @repository.clear_all(batch_size: 1)
+
+    assert_empty @repository.item_graph_uris
+    items.each do |item|
+      q = @repository.query.select.where(%i[s p o]).from(@repository.item_graph_uri(item))
+      assert_empty @repository.select(q), "#{item.class.name} item graph should be empty"
+    end
+    [@private_graph, @public_graph].each do |graph|
+      q = @repository.query.select.where(%i[s p o]).from(graph)
+      assert_empty @repository.select(q), "#{graph} should be empty"
+    end
+
+    sops.each(&:delete_rdf_file)
+  end
+
+  test 'clear all raises if item graphs cannot be removed from the index' do
+    @repository.send_rdf(@project)
+
+    # nothing is removed, so the same item graphs are listed again
+    @repository.stub(:execute_operations, nil) do
+      error = assert_raises(RuntimeError) { @repository.clear_all(batch_size: 1) }
+      assert_match(/Unable to remove item graphs/, error.message)
+    end
+  end
+
   test 'send to store' do
     @repository.send_rdf(@project)
 
