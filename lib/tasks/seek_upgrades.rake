@@ -44,12 +44,14 @@ namespace :seek do
     end
   end
 
-  # if rdf repository enabled then clear it and generate jobs, otherwise just clear the cache. Only runs once
+  # if rdf repository enabled then queue a job to clear it and regenerate the rdf, otherwise just clear the cache.
+  # The job, rather than the upgrade, connects to the repository, so the upgrade doesn't depend on it being available.
+  # Only runs once
   task(update_rdf: [:environment]) do
     only_once('seek:update_rdf 1.19.0') do
       if Seek::Rdf::RdfRepository.instance&.configured?
-        puts '... clearing the triple store and triggering rdf generation jobs'
-        Rake::Task['seek_rdf:regenerate'].invoke
+        puts '... queuing a job to clear the triple store and regenerate the rdf'
+        RdfRegenerateAllJob.perform_later
       else
         path = Seek::Config.rdf_filestore_path
         unless Dir.empty?(path)
