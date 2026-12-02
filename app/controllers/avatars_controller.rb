@@ -47,13 +47,17 @@ class AvatarsController < ApplicationController
       size = params[:size]
     end
 
-    @avatar.resize_image(size)
-
-    avatar_format = Avatar.image_storage_format.to_s
+    if @avatar.resize_image(size)
+      path = @avatar.full_cache_path(size)
+      type = "image/#{Avatar.image_storage_format}"
+    else
+      path = Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH
+      type = 'image/svg+xml'
+    end
 
     respond_to do |format|
       format.html do
-        send_file(@avatar.full_cache_path(size), :type => "image/#{avatar_format}", :disposition => 'inline')
+        send_file(path, type: type, disposition: 'inline')
       end
     end
 
