@@ -45,7 +45,7 @@ class Avatar < ApplicationRecord
     size = "#{size}x#{size}" if size.is_a?(Numeric)
 
     size = filter_size(size)
-    resize_image(size)
+    return ActionController::Base.helpers.asset_path('image_unavailable.svg') unless resize_image(size)
 
     public_avatars_path = File.join(Rails.configuration.assets.prefix, 'avatar-images')
     public_avatar_dir = File.join(Rails.root, 'public', public_avatars_path)

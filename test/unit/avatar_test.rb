@@ -17,4 +17,15 @@ class AvatarTest < ActiveSupport::TestCase
     assert avatar.skip_owner_validation
     assert avatar.valid?
   end
+
+  test 'public_asset_url' do
+    avatar = FactoryBot.create(:avatar)
+    assert_equal "/assets/avatar-images/#{avatar.id}-10x10.png", avatar.public_asset_url(10)
+
+    corrupt = FactoryBot.create(:avatar)
+    File.binwrite(corrupt.file_path, "%PDF-1.4\n%corrupt - not a valid image or PDF\n")
+    corrupt = Avatar.find(corrupt.id) # fleximage keeps the uploaded image in memory
+    refute corrupt.cache_exists?('10x10')
+    assert_match(/image_unavailable.*\.svg/, corrupt.public_asset_url(10))
+  end
 end

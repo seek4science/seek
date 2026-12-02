@@ -27,6 +27,15 @@ class AvatarsControllerTest < ActionController::TestCase
     assert_response :success
   end
 
+  test 'shows image unavailable placeholder if avatar cannot be read' do
+    avatar = FactoryBot.create(:avatar)
+    File.binwrite(avatar.file_path, "%PDF-1.4\n%corrupt - not a valid image or PDF\n")
+    get :show, params: { person_id: avatar.owner_id, id: avatar.id, size: '10x10' }
+    assert_response :success
+    assert_equal 'image/svg+xml', @response.media_type
+    assert_equal File.binread(Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH), @response.body
+  end
+
   test 'can select avatar' do
     avatar = FactoryBot.create(:avatar)
     person = avatar.owner
