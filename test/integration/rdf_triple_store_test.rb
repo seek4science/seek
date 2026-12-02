@@ -1,9 +1,7 @@
 require 'test_helper'
 require 'minitest/mock'
-require 'triple_store_test_helper'
 
 class RdfTripleStoreTest < ActionDispatch::IntegrationTest
-  include TripleStoreTestHelper
 
   def setup
     @repository = Seek::Rdf::RdfRepository.instance
@@ -18,7 +16,7 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
 
   def teardown
     unless @subject.nil?
-      clear_triple_store(@repository)
+      @repository.clear_all
 
       @project.delete_rdf_file
     end
@@ -49,13 +47,20 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
 
     q = @repository.query.select.where(%i[s p o]).from(@public_graph)
     refute_empty @repository.select(q)
+    item_graphs = @repository.item_graph_uris
+    assert_equal item_graphs.uniq, item_graphs
+    assert_includes item_graphs, @repository.item_graph_uri(@project)
+    assert_includes item_graphs, @repository.item_graph_uri(sop)
 
     @repository.clear_all
 
-    [@private_graph, @public_graph].each do |graph|
+    graphs = [@private_graph, @public_graph, @repository.item_index_graph_uri,
+              @repository.item_graph_uri(@project), @repository.item_graph_uri(sop)]
+    graphs.each do |graph|
       q = @repository.query.select.where(%i[s p o]).from(graph)
-      assert_empty @repository.select(q)
+      assert_empty @repository.select(q), "#{graph} should be empty"
     end
+    assert_empty @repository.item_graph_uris
 
     sop.delete_rdf_file
   end

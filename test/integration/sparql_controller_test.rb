@@ -1,9 +1,7 @@
 require 'test_helper'
 require 'minitest/mock'
-require 'triple_store_test_helper'
 
 class SparqlControllerTest < ActionDispatch::IntegrationTest
-  include TripleStoreTestHelper
 
   def setup
     @repository = Seek::Rdf::RdfRepository.instance
@@ -19,7 +17,7 @@ class SparqlControllerTest < ActionDispatch::IntegrationTest
   def teardown
     return unless @repository.configured?
 
-    clear_triple_store(@repository)
+    @repository.clear_all
     VCR.configure do |c|
       c.allow_http_connections_when_no_cassette = false
     end
