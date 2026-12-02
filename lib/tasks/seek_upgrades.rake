@@ -9,6 +9,7 @@ namespace :seek do
     environment
     db:seed:019_sop_type_controlled_vocab
     migrate_delayed_jobs_to_solid_queue
+    update_rdf
   ]
 
   # these are the tasks that are executes for each upgrade as standard, and rarely change
@@ -43,12 +44,12 @@ namespace :seek do
     end
   end
 
-  # if rdf repository enabled then generate jobs, otherwise just clear the cache. Only runs once
+  # if rdf repository enabled then clear it and generate jobs, otherwise just clear the cache. Only runs once
   task(update_rdf: [:environment]) do
-    only_once('seek:update_rdf 1.18.0') do
+    only_once('seek:update_rdf 1.19.0') do
       if Seek::Rdf::RdfRepository.instance&.configured?
-        puts '... triggering rdf generation jobs'
-        Rake::Task['seek_rdf:generate'].invoke
+        puts '... clearing the triple store and triggering rdf generation jobs'
+        Rake::Task['seek_rdf:regenerate'].invoke
       else
         path = Seek::Config.rdf_filestore_path
         unless Dir.empty?(path)
