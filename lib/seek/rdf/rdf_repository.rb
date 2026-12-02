@@ -116,16 +116,23 @@ module Seek
         end
       end
 
-      # removes all of SEEK's statements from the repository, by dropping the public and private graphs
+      # Removes all of SEEK's statements from the repository, by dropping the public and private graphs and every
+      # item graph. The index graph is dropped last, so an interrupted clear can be repeated.
       def clear_all
         return unless configured?
 
         connect_to_repository
-        config = get_configuration
-        [config.public_graph, config.private_graph].compact.each do |graph|
-          result = get_repository_object.drop("DROP SILENT GRAPH #{RDF::URI(graph).to_base}")
-          Rails.logger.debug(result)
+        graphs = item_graph_uris + aggregate_graph_uris.map { |graph| RDF::URI(graph) }
+        graphs.each_slice(100) do |slice|
+          execute_operations(slice.map { |graph| "DROP SILENT GRAPH #{graph.to_base}" })
         end
+        execute_operations(["DROP SILENT GRAPH #{item_index_graph_uri.to_base}"])
+      end
+
+      # The item graphs recorded in the index graph
+      def item_graph_uris
+        q = query.select(:g).distinct.where([:g, RDF::Vocab::DC.isPartOf, :o]).from(item_index_graph_uri)
+        select(q).map { |result| result[:g] }
       end
 
       # Abstract methods
