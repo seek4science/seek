@@ -101,9 +101,9 @@ module Seek
           'additionalProperty' => extended_metadata_references(crate, resource, type_name) }
       end
 
-      # identifier is the bare SEEK id on every level and url the SEEK URL. ARC tools use a study's or
-      # assay's identifier as a directory name and allow only letters, digits, underscore, dash and
-      # space in it, so a URL is rejected there.
+      # identifier is the bare SEEK id and url the SEEK URL, here and on data files, samples and
+      # protocols. ARC tools use a study's or assay's identifier as a directory name and allow only
+      # letters, digits, underscore, dash and space in it, so a URL is rejected there.
       def isa_properties(crate, type_name, resource)
         { 'additionalType' => isa_type(crate, type_name),
           'identifier' => resource.id.to_s,

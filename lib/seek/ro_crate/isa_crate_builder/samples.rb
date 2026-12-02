@@ -15,7 +15,8 @@ module Seek
           @samples[sample.id] ||= begin
             entity = ::ROCrate::ContextualEntity.new(crate, "#sample-#{sample.id}", '@type' => 'Sample')
             set(entity, 'name' => sample.title,
-                        'identifier' => sample.rdf_seek_id,
+                        'identifier' => sample.id.to_s,
+                        'url' => sample.rdf_seek_id,
                         'additionalProperty' => characteristic_references(crate, sample))
             crate.add_contextual_entity(entity)
           end

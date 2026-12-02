@@ -32,7 +32,8 @@ module Seek
         def file_properties(data_file, blob)
           { 'name' => data_file.title,
             'description' => data_file.description,
-            'identifier' => data_file.rdf_seek_id,
+            'identifier' => data_file.id.to_s,
+            'url' => data_file.rdf_seek_id,
             'encodingFormat' => blob&.content_type,
             'contentSize' => blob&.file_size,
             'sha1' => blob&.sha1sum.presence,

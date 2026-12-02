@@ -205,7 +205,8 @@ class ISACrateBuilderTest < ActiveSupport::TestCase
     assert_equal "#{assay_entity['@id']}dataset/a_pdf_file.pdf", file_entity['@id']
     assert_equal data_file.title, file_entity['name']
     assert_equal 'Counts per gene', file_entity['description']
-    assert_equal data_file.rdf_seek_id, file_entity['identifier']
+    assert_equal data_file.id.to_s, file_entity['identifier']
+    assert_equal data_file.rdf_seek_id, file_entity['url']
     assert_equal 'application/pdf', file_entity['encodingFormat']
     assert_equal data_file.content_blob.file_size, file_entity['contentSize']
     assert_equal data_file.content_blob.sha1sum, file_entity['sha1']
@@ -254,7 +255,8 @@ class ISACrateBuilderTest < ActiveSupport::TestCase
 
     assert_equal "#sample-#{sample.id}", sample_entity['@id']
     assert_equal 'Fred Bloggs', sample_entity['name']
-    assert_equal sample.rdf_seek_id, sample_entity['identifier']
+    assert_equal sample.id.to_s, sample_entity['identifier']
+    assert_equal sample.rdf_seek_id, sample_entity['url']
     assert_equal [age_entity['@id'], weight_entity['@id']], ids_of(sample_entity['additionalProperty'])
     assert_equal %w[PropertyValue CharacteristicValue], [age_entity['@type'], age_entity['additionalType']]
     assert_equal 44, age_entity['value']
@@ -299,7 +301,8 @@ class ISACrateBuilderTest < ActiveSupport::TestCase
     assert_equal [person.ro_crate_metadata['@id']], ids_of(process['agent'])
     assert_equal %w[LabProtocol], Array(protocol['@type'])
     assert_equal [sops.first.title, 'Extract RNA'], protocol.values_at('name', 'description')
-    assert_equal sops.first.rdf_seek_id, protocol['identifier']
+    assert_equal sops.first.id.to_s, protocol['identifier']
+    assert_equal sops.first.rdf_seek_id, protocol['url']
     assert_equal sops.first.version, protocol['version']
   end
 
@@ -394,7 +397,7 @@ class ISACrateBuilderTest < ActiveSupport::TestCase
         json = JSON.parse(zip.read('ro-crate-metadata.json'))
 
         files = json['@graph'].select { |e| e['@type'] == 'File' }
-        listed_entity = files.detect { |e| e['identifier'] == listed.rdf_seek_id }
+        listed_entity = files.detect { |e| e['url'] == listed.rdf_seek_id }
 
         assert_equal ['ro-crate-metadata.json', 'studies/', "studies/#{slug(study)}/", 'assays/', assay_dir,
                       "#{assay_dir}dataset/", "#{assay_dir}dataset/a_pdf_file.pdf"].sort, names

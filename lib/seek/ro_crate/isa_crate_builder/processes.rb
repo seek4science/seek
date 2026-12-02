@@ -48,7 +48,7 @@ module Seek
             entity = ::ROCrate::ContextualEntity.new(crate, "#protocol-#{sop.id}", '@type' => 'LabProtocol')
             set(entity, 'name' => sop.title,
                         'description' => sop.description,
-                        'identifier' => sop.rdf_seek_id,
+                        'identifier' => sop.id.to_s,
                         'url' => sop.rdf_seek_id,
                         'version' => sop.version)
             crate.add_contextual_entity(entity)
