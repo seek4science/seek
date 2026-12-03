@@ -34,6 +34,16 @@ class AdminController < ApplicationController
   end
 
   def update_features_enabled
+    ols_sources_valid = true
+    if params.key?(:ols_sources)
+      begin
+        Ebi::OlsClient.parse_sources(params[:ols_sources])
+        Seek::Config.ols_sources = params[:ols_sources]
+      rescue ArgumentError
+        ols_sources_valid = false
+      end
+    end
+
     Seek::Config.email_enabled = string_to_boolean params[:email_enabled]
     Seek::Config.pdf_conversion_enabled = string_to_boolean params[:pdf_conversion_enabled]
     Seek::Config.fair_signposting_enabled = string_to_boolean params[:fair_signposting_enabled]
@@ -208,7 +218,7 @@ class AdminController < ApplicationController
 
     Seek::Util.clear_cached
 
-    validation_flag = time_lock_is_integer && port_is_integer && eg_log_base_is_pos_int
+    validation_flag = time_lock_is_integer && port_is_integer && eg_log_base_is_pos_int && ols_sources_valid
     update_redirect_to validation_flag, 'features_enabled'
   end
 
