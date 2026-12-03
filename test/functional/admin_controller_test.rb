@@ -42,8 +42,10 @@ class AdminControllerTest < ActionController::TestCase
   end
 
   test 'admin can regenerate all rdf' do
-    assert_enqueued_with(job: RdfRegenerateAllJob) do
-      post :regenerate_rdf
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, true) do
+      assert_enqueued_with(job: RdfRegenerateAllJob) do
+        post :regenerate_rdf
+      end
     end
 
     assert_redirected_to admin_path
@@ -63,7 +65,9 @@ class AdminControllerTest < ActionController::TestCase
   end
 
   test 'regenerate all rdf button only shown with a triple store' do
-    get :index
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, true) do
+      get :index
+    end
     assert_select '#regenerate-rdf', count: 1
 
     Seek::Rdf::RdfRepository.instance.stub(:configured?, false) do
