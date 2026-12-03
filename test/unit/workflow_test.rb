@@ -79,6 +79,80 @@ class WorkflowTest < ActiveSupport::TestCase
                  crate.main_workflow['producer']['@id']
   end
 
+  test 'plain-text creators in generated RO-Crate resolve to their Person entities' do
+    workflow = FactoryBot.create(:cwl_workflow, other_creators: 'Fred Bloggs, Jane Smith')
+
+    crate = workflow.ro_crate
+
+    graph = JSON.parse(crate.metadata.generate)['@graph']
+    main_workflow = graph.detect { |e| e['@id'] == crate.main_workflow.id }
+    creator_ids = main_workflow['creator'].map { |ref| ref['@id'] }
+    assert_includes creator_ids, '#Fred%20Bloggs'
+    assert_includes creator_ids, '#Jane%20Smith'
+
+    creator_ids.each do |id|
+      person = graph.detect { |e| e['@id'] == id }
+      assert person, "Creator reference #{id} does not match an entity in the crate"
+      assert_equal 'Person', person['@type']
+    end
+    assert_equal 'Fred Bloggs', graph.detect { |e| e['@id'] == '#Fred%20Bloggs' }['name']
+    assert_equal 'Jane Smith', graph.detect { |e| e['@id'] == '#Jane%20Smith' }['name']
+  end
+
+  test 'generated RO-Crate context defines the Bioschemas terms of linked items' do
+    workflow = FactoryBot.create(:cwl_workflow)
+    sop = FactoryBot.create(:public_sop)
+    disable_authorization_checks { workflow.sops << sop }
+
+    sop_decorator = Seek::BioSchema::ResourceDecorators::Sop
+
+    crate = workflow.ro_crate
+
+    json = JSON.parse(crate.metadata.generate)
+    context = json['@context']
+    assert_equal 2, context.length
+    assert_equal ROCrate::Metadata::CONTEXT, context.first
+    assert_equal sop_decorator::LAB_PROTOCOL_TYPE, context.last['LabProtocol']
+    assert_equal sop_decorator::COMPUTATIONAL_TOOL_PROPERTY, context.last['computationalTool']
+    assert_equal Seek::BioSchema::ResourceDecorators::Workflow::WORKFLOW_TYPE, context.last['ComputationalWorkflow']
+    refute context.last.key?('@vocab')
+
+    sop_entity = json['@graph'].detect { |e| e['@id'] == Seek::Util.routes.sop_url(sop) }
+    assert sop_entity
+    assert_equal 'LabProtocol', sop_entity['@type']
+  end
+
+  test 'RO-Crate generated from a basic RO-Crate keeps its own context' do
+    workflow = FactoryBot.create(:generated_galaxy_ro_crate_workflow)
+    assert workflow.should_generate_crate?
+
+    context = nil
+    workflow.ro_crate { |crate| context = crate.metadata.context }
+
+    assert_equal 2, context.length
+    assert_equal 'https://w3id.org/ro/crate/1.0/context', context.first
+    assert_equal Seek::BioSchema::ResourceDecorators::Workflow::WORKFLOW_TYPE, context.last['ComputationalWorkflow']
+    assert_equal Seek::BioSchema::ResourceDecorators::Workflow::INPUT_PROPERTY, context.last['input']
+  end
+
+  test 'adding Bioschemas terms keeps terms already defined in the RO-Crate context' do
+    workflow = FactoryBot.create(:cwl_workflow)
+    sop_decorator = Seek::BioSchema::ResourceDecorators::Sop
+    crate = ROCrate::WorkflowCrate.new
+    crate.metadata.context = [ROCrate::Metadata::CONTEXT, { 'LabProtocol' => 'http://example.com/LabProtocol' }]
+
+    workflow.add_context_terms(crate, { 'LabProtocol' => sop_decorator::LAB_PROTOCOL_TYPE,
+                                        'computationalTool' => sop_decorator::COMPUTATIONAL_TOOL_PROPERTY })
+    assert_equal [ROCrate::Metadata::CONTEXT,
+                  { 'LabProtocol' => 'http://example.com/LabProtocol' },
+                  { 'computationalTool' => sop_decorator::COMPUTATIONAL_TOOL_PROPERTY }],
+                 crate.metadata.context
+
+    # all already defined, so nothing more is added
+    workflow.add_context_terms(crate, { 'computationalTool' => sop_decorator::COMPUTATIONAL_TOOL_PROPERTY })
+    assert_equal 3, crate.metadata.context.length
+  end
+
   test 'generates fresh RO-Crate for workflow/diagram/abstract workflow' do
     workflow = FactoryBot.create(:generated_galaxy_ro_crate_workflow, other_creators: 'Jane Smith, John Smith')
     assert workflow.should_generate_crate?
@@ -987,5 +1061,28 @@ class WorkflowTest < ActiveSupport::TestCase
 
     assert_equal '2021-03-31 15:01:47 UTC', FactoryBot.create(:remote_git_workflow).ro_crate['datePublished'].utc.to_s,
                  'Should set datePublished to time of git commit'
+  end
+
+  test 'sets contentUrl in RO-Crate metadata' do
+    workflow = FactoryBot.create(:local_git_workflow)
+    disable_authorization_checks do
+      gv = workflow.git_version
+      c = gv.add_file('concat_two_files.cwl', StringIO.new(SecureRandom.random_bytes(50)))
+      gv.update_column(:commit, c)
+      gv.abstract_cwl_path = 'concat_two_files.cwl'
+      gv.save!
+    end
+
+    assert workflow.ro_crate.main_workflow.present?
+    assert_equal "http://localhost:3000/workflows/#{workflow.id}/git/1/download/concat_two_files.ga",
+                 workflow.ro_crate.main_workflow.properties[:contentUrl]
+
+    assert workflow.ro_crate.main_workflow_diagram.present?
+    assert_equal "http://localhost:3000/workflows/#{workflow.id}/git/1/download/diagram.png",
+                 workflow.ro_crate.main_workflow_diagram.properties[:contentUrl]
+
+    assert workflow.ro_crate.main_workflow_cwl.present?
+    assert_equal "http://localhost:3000/workflows/#{workflow.id}/git/1/download/concat_two_files.cwl",
+                 workflow.ro_crate.main_workflow_cwl.properties[:contentUrl]
   end
 end
