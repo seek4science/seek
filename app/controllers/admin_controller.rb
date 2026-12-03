@@ -41,6 +41,7 @@ class AdminController < ApplicationController
         Seek::Config.ols_sources = params[:ols_sources]
       rescue ArgumentError
         ols_sources_valid = false
+        flash[:error] = 'The OLS source settings are invalid and were not updated.'
       end
     end
 
