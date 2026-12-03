@@ -28,4 +28,14 @@ class AvatarTest < ActiveSupport::TestCase
     refute corrupt.cache_exists?('10x10')
     assert_match(/image_unavailable.*\.svg/, corrupt.public_asset_url(10))
   end
+
+  test 'resize_image raises error if the image file is missing' do
+    avatar = FactoryBot.create(:avatar)
+    File.delete(avatar.file_path)
+    avatar = Avatar.find(avatar.id) # fleximage keeps the uploaded image in memory
+    refute avatar.cache_exists?('10x10')
+    assert_raises(Fleximage::Model::MasterImageNotFound) do
+      avatar.resize_image('10x10')
+    end
+  end
 end

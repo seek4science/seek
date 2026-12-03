@@ -9,7 +9,7 @@ class HelpImagesController < ApplicationController
     @content_blob = @help_image.content_blob
     image_size = params[:image_size]
     filename = @content_blob.original_filename
-    type = @content_blob.content_type
+    type = @content_blob.content_type || 'application/octet-stream'
     if image_size
       if @content_blob.resize_image(image_size)
         filepath = @content_blob.full_cache_path(image_size)
