@@ -31,6 +31,8 @@ module Seek
           cache_data!(image_binary, size)
         end
         true
+      rescue Fleximage::Model::MasterImageNotFound
+        raise # a missing file is a problem with the filestore, rather than the image, so should be reported
       rescue Magick::ImageMagickError, RuntimeError => e # RMagick raises RuntimeError when no image can be read
         Rails.logger.warn "Unable to resize image for #{self.class.name} #{id}: #{e.message}"
         false

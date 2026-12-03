@@ -61,6 +61,17 @@ class HelpImagesControllerTest < ActionController::TestCase
     end
   end
 
+  test 'should view image without a content type' do
+    with_config_value :internal_help_enabled, true do
+      blob = FactoryBot.create(:image_content_blob)
+      image = help_documents(:one).images.create!(content_blob: blob)
+      blob.update_column(:content_type, nil) # content type is otherwise detected on save
+      get :view, params: { id: image.id }
+      assert_response :success
+      assert_equal 'application/octet-stream', @response.media_type
+    end
+  end
+
   private
 
   def picture_file
