@@ -6,7 +6,8 @@ class SampleControlledVocabsController < ApplicationController
 
   before_action :samples_enabled?, except: :typeahead
   before_action :login_required, except: %i[show index]
-  before_action :find_and_authorize_requested_item, except: %i[index new create]
+  before_action :find_and_authorize_requested_item,
+                except: %i[index new create fetch_ols_terms_html ols_ontology_choices]
   before_action :find_assets, only: :index
   before_action :auth_to_create, only: %i[new create]
 
@@ -88,16 +89,18 @@ class SampleControlledVocabsController < ApplicationController
     error_msg = nil
     begin
       source_ontology = params[:source_ontology_id]
+      source_url = Ebi::OlsClient.resolve_source_url(params[:ols_source_url].presence || Ebi::OlsClient::ROOT_URL)
       root_uris = params[:root_uris]
 
       raise 'No root URI provided' if root_uris.blank?
       @terms = []
-      client = Ebi::OlsClient.new
+      client = Ebi::OlsClient.new(source_url)
       root_uris.split(',').collect(&:strip).reject(&:blank?).each do |uri|
         terms = client.all_descendants(source_ontology, uri)
         terms.reject! { |t| t[:iri] == uri } unless params[:include_root_term] == '1'
         @terms = @terms | terms
       end
+
       error_msg = "There are no descendant terms to populate the list." unless @terms.present?
     rescue StandardError => e
       error_msg = e.message
@@ -110,6 +113,19 @@ class SampleControlledVocabsController < ApplicationController
         format.html { render layout: false }
       end
     end
+  end
+
+  def ols_ontology_choices
+    source_url = Ebi::OlsClient.resolve_source_url(params[:ols_source_url])
+    choices = Ebi::OlsClient.ontology_choices(source_url).map do |title, namespace|
+      { id: namespace, text: title }
+    end
+    render json: choices
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  rescue RestClient::Exception, JSON::ParserError, SocketError, SystemCallError, Timeout::Error,
+         OpenSSL::SSL::SSLError => e
+    render json: { error: e.message }, status: :bad_gateway
   end
 
   def typeahead
@@ -132,6 +148,7 @@ class SampleControlledVocabsController < ApplicationController
 
   def cv_params
     params.require(:sample_controlled_vocab).permit(:title, :description, :group, :source_ontology, :ols_root_term_uris,
+                                                    :ols_source_url,
                                                     :required, :short_name,
                                                     { sample_controlled_vocab_terms_attributes: %i[id _destroy label
                                                                                                    iri parent_iri] })

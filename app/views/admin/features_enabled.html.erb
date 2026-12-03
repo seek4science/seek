@@ -129,6 +129,11 @@
   </div>
 
   <h2>Integrations</h2>
+  <%= admin_textarea_setting(:ols_sources, Seek::Config.ols_sources, 'OLS sources',
+                             'One source per line: Name | OLS base URL. Defaults to EBI OLS4; ' \
+                             'use a version-specific endpoint when needed.',
+                             rows: 4) %>
+
   <%= admin_checkbox_setting(:jws_enabled, 1, Seek::Config.jws_enabled,
                              "JWS Online enabled", "Whether integration with JWS Online is enabled. Enabling this allows simulation of SBML models with JWS Online.",
                              onchange: toggle_appear_javascript('jws_online_details')) %>

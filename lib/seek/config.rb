@@ -23,6 +23,10 @@ module Seek
     def header_image_title_fallback
       instance_admins_name
     end
+
+    def ols_sources_fallback
+      'EBI OLS4 | https://www.ebi.ac.uk/ols4'
+    end
   end
 
   # Propagator methods that are triggered after a setting is changed.
