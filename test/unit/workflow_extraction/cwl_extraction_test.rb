@@ -161,4 +161,13 @@ class CWLExtractionTest < ActiveSupport::TestCase
       assert_equal 'A description', metadata[:description]
     end
   end
+
+  test 'does not treat a remote RO-Crate entry as a local file' do
+    # A remote entry's #path would download the URL to a temp file, which must not become the reference root.
+    extractor = Seek::WorkflowExtractors::CWL.new(StringIO.new(''))
+    remote_entry = ::ROCrate::RemoteEntry.new(URI('http://example.com/evil.cwl'))
+
+    assert_nil extractor.send(:local_file_path, remote_entry)
+    assert_equal '/crate/workflow.cwl', extractor.send(:local_file_path, ::ROCrate::Entry.new(Pathname.new('/crate/workflow.cwl')))
+  end
 end

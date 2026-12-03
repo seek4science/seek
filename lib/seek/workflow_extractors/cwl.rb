@@ -106,7 +106,9 @@ module Seek
         when File, Tempfile
           io.path
         when ::ROCrate::Entry
-          io.path # Absolute path within the extracted crate, or nil if it's a remote entry
+          # Absolute path within the extracted crate. A remote entry's #path downloads the URL to a temp file, so
+          # skip it - reading it as a plain IO instead keeps the reference root as an isolated temp directory.
+          io.path unless io.remote?
         end
       end
 

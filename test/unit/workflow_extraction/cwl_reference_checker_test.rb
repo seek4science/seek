@@ -79,6 +79,27 @@ class CWLReferenceCheckerTest < ActiveSupport::TestCase
     assert_match(/Could not check/, unsafe_reference("doc: [unclosed\n"))
   end
 
+  test 'refuses prefixed and IRI reference keys' do
+    File.write(File.join(@base, 'outside.cwl'), "cwlVersion: v1.0\nclass: CommandLineTool\ninputs: []\noutputs: []\n")
+
+    assert_match(/outside of workflow directory/, unsafe_reference("steps:\n  a:\n    cwl:run: ../outside.cwl\n"))
+    assert_match(/outside of workflow directory/,
+                 unsafe_reference("steps:\n  a:\n    https://w3id.org/cwl/cwl#run: ../outside.cwl\n"))
+    assert_match(/not allowed/, unsafe_reference("hints:\n  - $mixin: /etc/hostname\n"))
+  end
+
+  test 'refuses an id that is a URL or absolute path' do
+    assert_match(/not allowed/, unsafe_reference("id: file:///etc/hostname\n"))
+    assert_match(/not allowed/, unsafe_reference("id: http://localhost/secret\n"))
+    assert_match(/not allowed/, unsafe_reference("id: /etc/hostname\n"))
+    assert_match(/not allowed/, unsafe_reference("'@id': file:///etc/hostname\n"))
+  end
+
+  test 'allows a normal id' do
+    assert_nil unsafe_reference("id: '#main'\nsteps:\n  a:\n    id: step-a\n")
+    assert_nil unsafe_reference("id: my-workflow\n")
+  end
+
   private
 
   def unsafe_reference(cwl)

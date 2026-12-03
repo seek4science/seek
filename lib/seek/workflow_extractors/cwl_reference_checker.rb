@@ -6,10 +6,12 @@ module Seek
     # cwltool. cwltool will resolve `$include`, `$import`, `$mixin` and `run` references to any local file or URL, so
     # only references to files within the given root directory are allowed.
     class CWLReferenceChecker
-      # Keys whose values reference another document.
-      REFERENCE_KEYS = %w[$include $import $mixin run].freeze
-      # Keys whose referenced documents are themselves parsed as CWL/YAML (`$include` just inlines the raw text).
-      PARSED_REFERENCE_KEYS = %w[$import $mixin run].freeze
+      # Key "segments" (see `key_segment`) whose values reference another document.
+      REFERENCE_SEGMENTS = %w[include import mixin run].freeze
+      # Segments whose referenced documents are themselves parsed as CWL/YAML (`$include` just inlines the raw text).
+      PARSED_REFERENCE_SEGMENTS = %w[import mixin run].freeze
+      # The `id` segment: cwltool will fetch an `id` that is a URL or absolute path.
+      ID_SEGMENT = 'id'.freeze
       URI_SCHEME = /\A[a-z][a-z0-9+.\-]*:/i.freeze
 
       class UnsafeReferenceError < StandardError; end
@@ -46,8 +48,12 @@ module Seek
         case node
         when Hash
           node.each do |key, value|
-            if REFERENCE_KEYS.include?(key) && value.is_a?(String)
-              check_reference(value, path, visited, parse: PARSED_REFERENCE_KEYS.include?(key))
+            segment = key_segment(key)
+            if value.is_a?(String) && REFERENCE_SEGMENTS.include?(segment)
+              check_reference(value, path, visited, parse: PARSED_REFERENCE_SEGMENTS.include?(segment))
+            elsif value.is_a?(String) && segment == ID_SEGMENT
+              # An `id` is not a document to parse, but cwltool still fetches it if it is a URL or absolute path.
+              check_reference(value, path, visited, parse: false)
             else
               check_node(value, path, visited) # e.g. an inline `run` process, or nested structures
             end
@@ -55,6 +61,12 @@ module Seek
         when Array
           node.each { |item| check_node(item, path, visited) }
         end
+      end
+
+      # The meaningful part of a key, so that prefixed/IRI forms are treated the same as the plain key - e.g. `run`,
+      # `cwl:run` and `https://w3id.org/cwl/cwl#run` all become "run", and `$import` and `@id` become "import"/"id".
+      def key_segment(key)
+        key.to_s.split(/[:#\/]/).last.to_s.sub(/\A[$@]+/, '').downcase
       end
 
       def check_reference(reference, from, visited, parse:)
