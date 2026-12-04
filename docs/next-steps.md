@@ -1,89 +1,54 @@
 # Next steps for the Schema.org knowledge graph branch
 
-Branch: `schema-knowledge-graph-messing`. It contains all of `main`, and `main` is only three commits
-ahead of `seek-1.19`. This doc covers:
+Branch: `schema-knowledge-graph-messing`. It contains all of `main`. `seek-1.19` (up to `4cae59d46a`) has been
+merged into it on the `schema-kg-merge-seek-1.19` branch (`6a9f086165`). This doc covers:
 
-1. Small fixes on this branch that are also worth taking to `seek-1.19`.
+1. The fixes on this branch that are still worth taking to `seek-1.19`.
 2. A plan to bring the branch into `main` for the next release.
 3. How SEEK could produce the JERM RDF, the Schema.org/RO-Crate RDF, or both, chosen through the CSV
    mappings file.
 
 For the background and the problems found so far, see [`schema-kg-work.md`](schema-kg-work.md).
 
-## 1. Small fixes suitable for `seek-1.19`
+## 1. Fixes for `seek-1.19`
 
-Each of these fixes something that is also broken, or worth having, on `seek-1.19`. None of them
-depends on the switch to Schema.org. Most should cherry-pick cleanly. Where they don't, the change
-is small enough to redo by hand.
+Most of the fixes this section used to recommend are now on `seek-1.19`, rewritten there, and came back to this
+branch when `seek-1.19` was merged (`6a9f086165`, on `schema-kg-merge-seek-1.19`). See
+[Merge of `seek-1.19`](schema-kg-work.md#merge-of-seek-119) for how the conflicts were resolved.
 
-### Recommended
+### Already on `seek-1.19`
+
+| Commit here | What | On `seek-1.19` |
+|---|---|---|
+| `8957927262` | Show every statement of a DESCRIBE or CONSTRUCT query's results | `4c373dcd4a`, `251cfabf26` (#2802) |
+| `8023616731` | Give the SPARQL results table a column for each query variable, in order | `707b3d64c4` (#2802) |
+| `f232da9be1`, `77902a547e` | Tell IRIs, blank nodes and literals apart in the SPARQL results | `51ef5bf45d`, `a6ce03e090` (#2802) |
+| `cb48668857` | Show the full value of a truncated link in the SPARQL results as a tooltip | `95ebabd242`, `e0b7141b7e` (#2802) |
+| `51b8c76ef9` | Regenerate the person's and project's RDF when a project membership changes | `e5d16e8619` and others (#2802), which also regenerate the programme's |
+| `0718d33736` | Name the Redis container started by the scripts | `143d7ec0e8` (#2791), as `seek-redis-cache` |
+| `ee0f533f70` (one line of it) | A workflow version's diagram URL uses the workflow's id | `430e18bc22` (#2803) |
+| `bb9f93a956`, `277366b6fc` | Store each item's RDF in its own named graph, sent in single update requests | `08b3f14d38` and others (#2831), with an index graph |
+| — | A workflow's plain-text creators have a broken link in its RO-Crate | `81e207a60d`, `4d79ba5af0` (#2824) |
+
+### Still worth taking
 
 | Commit | What | Why it applies to 1.19 |
 |---|---|---|
-| `8957927262` | Show every statement of a DESCRIBE or CONSTRUCT query's results | `SparqlController#execute_sparql_query` calls `empty?` on the `RDF::NTriples::Reader`. That consumes the first statement, so the first triple is always missing from the results. The bug is on `main`. |
-| `8023616731` | Give the SPARQL results table a column for each query variable, in order | The table takes its headings from the first row's keys. A row leaves out unbound variables, so columns go missing or shift (for example with `OPTIONAL`). Depends on `f232da9be1` for the helper, unless the column helper is taken on its own. |
-| `bca1417578` | Submit SPARQL queries with GET | Going back in the browser re-submits the form. GET also makes a query's results bookmarkable. Small route and view change. |
-| `51b8c76ef9` | Regenerate the person's and project's RDF when a project membership changes | The JERM mappings include `Person,projects,JERMVocab.isAssociatedWith`, so the RDF on 1.19 goes stale in the same way. |
-| `3c6198999b` | Run RDF jobs on their own queue, with a single one-thread worker | Since the move to Solid Queue, RDF jobs share a queue with other work, and concurrent updates to the triple store can interleave. Small config and job change. |
-| `0718d33736` | Name the Redis container started by the scripts `seek-cache` | The `script/*-docker-redis.sh` scripts and `docker-compose.yml` (`seek-redis`) clash on 1.19 too. Scripts only. |
-| `ee0f533f70` (one line of it) | A workflow version's diagram URL uses the workflow's id | `Seek::BioSchema::ResourceDecorators::Workflow#image` passes the `Workflow::Version` to `diagram_workflow_url`, so the URL contains the version record's id. That is a broken link in the JSON-LD served on 1.19. Take only the `parent_resource` change. The `can_render_diagram?` change matters only for RDF generation. |
+| `bca1417578` | Submit SPARQL queries with GET | Going back in the browser re-submits the form. GET also makes a query's results bookmarkable. Small route and view change. `seek-1.19` still only routes POST. |
+| `3c6198999b` | Run RDF jobs on their own queue, with a single one-thread worker | Since the move to Solid Queue, RDF jobs share a queue with other work. Removing an item's statements depends on what the other item graphs hold, so concurrent updates can remove a statement another item has just added. Small config and job change. |
+| `9e35220638`, `d05641cfb0` (in part) | Admin button to regenerate all RDF, clearing the store first | `seek-1.19` stores RDF in item graphs, so a store filled before upgrading has to be cleared and regenerated, and it has no way to do that. Take the button, its route, `RdfRegenerateAllJob`, `RdfGenerationQueue.enqueue_all` and the rake task change, and `RdfRepository#clear_all` and `#item_graph_uris`, which this branch now builds on `seek-1.19`'s index graph. Leave out the RO-Crate regeneration settings. |
 
-### Not yet fixed
+How to take the regenerate all RDF button:
 
-- **A workflow's plain-text creators have a broken link in its RO-Crate.** In a generated crate, the
-  main workflow refers to a creator with no ORCID or SEEK profile by its encoded id, for example
-  `{"@id": "#Mar%20Batlle"}`, but the Person entity's id is decoded, `"#Mar Batlle"`, so the
-  reference doesn't resolve. `WorkflowExtraction#merge_entities`
-  (`app/models/concerns/workflow_extraction.rb`) decodes each contextual entity's id with
-  `URI.decode_www_form_component` before adding it, while `merge_fields` copies the references
-  unchanged. On this branch it also means the crate's creator is missing from the RDF: `#Mar Batlle`
-  isn't a valid IRI, so its statements are dropped, leaving `<…/workflows/2/crate/#Mar%20Batlle>`
-  with no description. Creators with an ORCID or a SEEK profile have absolute ids, so aren't affected.
-  - **Fix:** remove the decode. The entity is created with a `nil` id, so the ro-crate gem keeps the
-    id as given and doesn't encode it again.
-  - **Tests:** `workflow_ro_crate_test.rb` looks Jane up as `'#Jane Bloggs'`; change it to
-    `'#Jane%20Bloggs'`, and check that each of the main workflow's creators resolves to an entity.
-    On this branch, also check the RDF has the crate's creator with its `schema:name`.
-  - The bug has been there since 2021, so 1.19 produces the same broken crates. Commit the fix on its
-    own so it can be taken across.
-
-### Triple store updates through named graphs, and the regenerate all RDF button
-
-These are bigger than the fixes above, but they don't depend on the vocabulary and they fix a real
-problem on 1.19. An item's old RDF is removed by deleting the statements it produces now, so
-anything it no longer produces is never removed, and the store builds up out-of-date triples. The
-triple store needs rebuilding once after upgrading, which is acceptable. Add this to the release
-notes. These should go in their own PR.
-
-| Commit | What | Notes |
-|---|---|---|
-| `bb9f93a956` | Store each item's RDF in its own named graph, so it can be removed exactly | Each aggregate graph keeps any statement that another item graph also holds. Blank nodes are turned into fixed IRIs (skolemized) so they can be removed again, which matters for the JERM extended metadata's blank nodes. |
-| `277366b6fc` | Update an item's RDF with a single, atomic request | Virtuoso applies the removal and the insertion as one transaction, so a query never sees an item half updated. |
-| `9e35220638` (in part) | Admin button to regenerate all RDF | The button, its route, `RdfRegenerateAllJob` (not on 1.19), `RdfGenerationQueue.enqueue_all`, and the rake task change. Leave out the setting to regenerate uploaded workflow RO-Crates. |
-| `d05641cfb0` (in part) | Clear the triple store before regenerating all RDF | `RdfRepository#clear_all` and its use in `RdfRegenerateAllJob`. Leave out the RO-Crate regeneration options. |
-
-How to do it:
-
-- **Copy the repository rather than cherry-picking.** `bb9f93a956` and `277366b6fc` don't cherry-pick
-  cleanly. The conflicts come from earlier commits on this branch that also changed
-  `rdf_repository.rb`, not from anything to do with Schema.org. Copy the final
-  `lib/seek/rdf/rdf_repository.rb`, which has nothing Schema.org-specific in it and builds its
-  statements from `to_rdf_graph`.
-- **Tests:** take this branch's triple store tests, but put the assertions back to `main`'s JERM
-  versions (`dcterms:title`, `dcterms:modified`, `jerm:Data` and `jerm:Simulation_data`).
-- **Separate RDF queue:** take `3c6198999b` (above) at the same time. Regenerating everything queues
-  a lot of jobs, and a one-thread worker stops them updating the store at the same time.
-- **Check the regenerate list.** On 1.19 the list of types to regenerate comes from
-  `JERMVocab.defined_types`. Check that every type in it generates RDF, so the job doesn't queue
-  items that do nothing. On this branch that happened with AssetsCreator.
-
-### Optional (UI improvements rather than fixes)
-
-| Commit | What |
-|---|---|
-| `f232da9be1` | Tell IRIs, blank nodes and literals apart in the SPARQL results, with `<>` around IRIs. Needed if `8023616731` is taken as it is. |
-| `cb48668857` | Show the full value of a truncated link in the SPARQL results as a tooltip. |
-| `77902a547e` | Font fix for the above. Only needed with `f232da9be1`. |
+- **Separate RDF queue:** take `3c6198999b` at the same time. Regenerating everything queues a lot of jobs,
+  and a one-thread worker stops them updating the store at the same time. The job clears the store before
+  queueing, which is also only safe with one worker.
+- **Tests:** take `rdf_regenerate_all_job_test.rb` and the `clear all` triple store test, which don't depend on
+  the vocabulary.
+- **Check the regenerate list.** On 1.19 the types to regenerate come from `Seek::Util.rdf_capable_types`, which
+  there is `JERMVocab.defined_types`. Check that every type in it generates RDF, so the job doesn't queue items
+  that do nothing. On this branch that happened with AssetsCreator.
+- **Release notes:** say that the triple store needs clearing and regenerating once after upgrading.
 
 ### Not for 1.19
 
@@ -111,12 +76,13 @@ vocabulary is then chosen by configuration, as described in section 3.
 
 ### Stage 1: infrastructure that doesn't depend on the vocabulary (can go to `main` now)
 
-These work with either vocabulary and can be reviewed as separate PRs. The named graphs, the atomic
-updates, the regenerate all RDF button and the RDF queue reach `main` by merging `seek-1.19` (see
-section 1).
+These work with either vocabulary and can be reviewed as separate PRs. The named graphs, the SPARQL
+results fixes and the membership regeneration are already on `seek-1.19`, so reach `main` by merging it. The
+regenerate all RDF button and the RDF queue reach `main` the same way if they are taken to `seek-1.19` (see
+section 1), or as their own PR if not.
 
-- **When RDF is regenerated:** after membership changes (`51b8c76ef9`), and after annotation changes
-  (`751807293b`), which matters once Schema.org is used.
+- **When RDF is regenerated:** after annotation changes (`751807293b`), which matters once Schema.org is
+  used. Membership changes are on `seek-1.19`.
 - **Generating from JSON-LD:**
   - the CSV `j` kind (statements from a JSON-LD method);
   - `jsonld_statements`, with relative IRIs resolved against the item's URL (`741dd2c675`);
@@ -125,17 +91,15 @@ section 1).
 
   On their own these don't change any output.
 - **SPARQL UI:**
-  - DESCRIBE fix;
-  - columns per variable;
-  - IRI/literal display;
-  - tooltips;
-  - GET submission;
+  - GET submission, unless it goes to `seek-1.19`;
   - the examples panel and dropdown, keeping the JERM queries for now.
+
+  The DESCRIBE fix, the columns per variable, the IRI/literal display and the tooltips are on `seek-1.19`.
 - **Schema.org JSON-LD improvements:** these are useful on the page and in data dumps even without
   the knowledge graph:
   - the Publication decorator (`b0d7986a6f`);
   - workflow topics, disciplines and operations (`1edcf0aa88`);
-  - the workflow diagram fixes (`ee0f533f70`).
+  - the workflow diagram fix for RDF generation (`ee0f533f70`; the diagram URL fix is on `seek-1.19`).
 
 ### Stage 2: choose the vocabulary through the CSV mappings (see section 3)
 
@@ -154,7 +118,7 @@ section 1).
   to run under `jerm`, and keep this branch's versions to run under `schema`.
 - **Test helper:** add a `with_rdf_profiles('schema') { ... }` helper, in the same style as
   `with_config_value`, and use it in the Schema.org tests.
-- **Profile-independent tests:** run the RDF repository tests (named graphs, atomic updates,
+- **Profile-independent tests:** run the RDF repository tests (named graphs, single update requests,
   visibility changes) under both profiles, or against a fixed graph.
 - **Skipped tests:** un-skip the extended metadata and sample attribute tests under `jerm`. Under
   `schema` they stay skipped until extended metadata becomes `additionalProperty` in the JSON-LD.
@@ -280,8 +244,7 @@ does too.
 - **Duplicate descriptions of related items:** the Schema.org JSON-LD includes short descriptions of
   related items (`@type` and `name`). These overlap with those items' own statements, which is
   harmless because RDF graphs are sets. The per-item named graphs already deal with a statement that
-  several items share. This was fixed in `bb9f93a956`, which removes only what no other item graph
-  holds.
+  several items share: removal takes out only what no other item graph holds (#2831).
 - **Linking between the vocabularies:** JERM rows link to related items with `u` rows, but only to
   types that are RDF-capable. With both profiles, JERM rows would start linking to Schema.org-only
   types, such as Event, Presentation and Institution. That is probably desirable, but it changes the

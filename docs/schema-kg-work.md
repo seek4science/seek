@@ -1,9 +1,9 @@
 # Evaluation: `schema-knowledge-graph-messing` branch
 
 Evaluated against `main` at `766000e3a4` (merge base) on 2026-11-10. Status notes on each problem, and the
-[Work since the evaluation](#work-since-the-evaluation) section, were updated on 2026-11-17 (up to `20b0cec542`).
-For the fixes worth taking to `seek-1.19` and the plan for merging into `main`, see
-[`next-steps.md`](next-steps.md).
+[Work since the evaluation](#work-since-the-evaluation) section, were updated on 2026-11-17 (up to `20b0cec542`), and
+for the merge of `seek-1.19` (`6a9f086165`, on the `schema-kg-merge-seek-1.19` branch) on 2026-12-04. For the fixes
+still worth taking to `seek-1.19` and the plan for merging into `main`, see [`next-steps.md`](next-steps.md).
 
 ## Summary
 
@@ -124,17 +124,21 @@ Bioschemas context to match.
 
 ### 3. Major: stale and orphaned triples build up in the store
 
-> **Status: addressed** in `lib/seek/rdf/rdf_repository.rb`. Each item's statements also go into a per-item named
-> graph (`<private_graph>/items/<Class>/<id>`) that records which aggregate graphs it fed (`dcterms:isPartOf`).
-> Removal deletes from each aggregate graph only the statements no other contributing item graph still holds, then
-> drops the item graph. Blank nodes are skolemized to `<site>/.well-known/genid/<uuid>`. Before this change they
-> were also disconnected, because each statement went in a separate `INSERT`. Sending, removing and updating an
-> item are each now one SPARQL update request, which Virtuoso applies as one transaction, so a query never sees an
-> item partly updated (`277366b6fc`). RDF jobs run one at a time on their own `rdf` queue (`3c6198999b`). Covered by new tests in `test/integration/rdf_triple_store_test.rb`. Existing stores must be cleared and
-> regenerated, because data sent before this change has no item graph and so can't be removed. The admin
-> "Regenerate all RDF" button does both. A privacy change to a
-> related item still only clears its name from other items' graphs once those items regenerate: `Policy` enqueues
-> with `refresh_dependents: false`.
+> **Status: addressed** in `lib/seek/rdf/rdf_repository.rb`, now with `seek-1.19`'s implementation (#2831), which
+> replaced this branch's own (`bb9f93a956`, `277366b6fc`) in the merge. Each item's statements also go into a
+> per-item named graph, `<fullest graph>/items/<base class>/<id>`, where the fullest graph is the private graph, or
+> the public graph if there is no private graph. An index graph, `<fullest graph>/items`, records which aggregate
+> graphs each item graph was sent to (`<item graph> dcterms:isPartOf <graph>`). Removal deletes from each aggregate
+> graph only the statements no other item graph sent there still holds, then drops the item graph and its index
+> entry. Blank nodes are skolemized to `<site>/.well-known/genid/<uuid>`, and left out of the related items found
+> by `uris_of_items_related_to`. Before this change they were also disconnected, because each statement went in a
+> separate `INSERT`. Sending, removing and updating an item are each one SPARQL update request. `seek-1.19` doesn't
+> rely on the store applying it atomically: a partial failure is repaired by the next update. RDF jobs run one at a
+> time on their own `rdf` queue (`3c6198999b`). Covered by tests in `test/integration/rdf_triple_store_test.rb`.
+> Existing stores must be cleared and regenerated, because data sent before this change has no item graph and so
+> can't be removed. The admin "Regenerate all RDF" button does both. A privacy change to a related item still only
+> clears its name from other items' graphs once those items regenerate: `Policy` enqueues with
+> `refresh_dependents: false`.
 
 `remove_rdf` deletes only `<item> ?p ?o`. The old CSV output only ever had the item as subject,
 so that was enough. The JSON-LD output does not:
@@ -260,13 +264,14 @@ All on this branch, in order. Most commits carry `[skip ci]`.
 
 ### Triple store
 
-- **Per-item named graphs** (`bb9f93a956`): see problem 3. Each item's statements are also stored in
-  `<private_graph>/items/<Class>/<id>`, so removal is exact. Blank nodes are skolemized and inserts batched.
-- **Clearing the store** (`d05641cfb0`): `RdfRepository#clear_all` drops the public and private graphs and every
-  item graph. `RdfRepository#item_graph_uris` lists the item graphs.
-- **Atomic updates** (`277366b6fc`): `update_rdf` removes the item's old statements, replaces its item graph and
-  copies the new statements into the aggregate graphs in one SPARQL update request. `send_rdf` and `remove_rdf` are
-  one request each, and statements are sent once, then copied from the item graph.
+- **Per-item named graphs** (`bb9f93a956`): see problem 3. Each item's statements are also stored in its own item
+  graph, so removal is exact. Blank nodes are skolemized and inserts batched. Replaced by `seek-1.19`'s
+  implementation in the merge (see [Merge of `seek-1.19`](#merge-of-seek-119)).
+- **Clearing the store** (`d05641cfb0`): `RdfRepository#clear_all` drops the public and private graphs, every
+  item graph and the index graph. `RdfRepository#item_graph_uris` lists the item graphs from the index graph.
+- **Single update requests** (`277366b6fc`): `update_rdf` removes the item's old statements, replaces its item
+  graph and copies the new statements into the aggregate graphs in one SPARQL update request. `send_rdf` and
+  `remove_rdf` are one request each, and statements are sent once, then copied from the item graph.
 - **Own job queue** (`3c6198999b`): RDF jobs run on the `rdf` queue, with one worker process and one thread, so
   they apply in the order queued.
 
@@ -349,8 +354,10 @@ All on this branch, in order. Most commits carry `[skip ci]`.
 
 ### Docker
 
-- **Redis scripts** (`0718d33736`): the container started by `script/start-docker-redis.sh` is named `seek-cache`,
-  so it doesn't clash with the `seek-redis` container from docker compose.
+- **Redis scripts** (`0718d33736`): the container started by `script/start-docker-redis.sh` is named
+  `seek-redis-cache`, so it doesn't clash with the `seek-redis` container from docker compose. The name and the
+  stricter container checks come from `seek-1.19` (`143d7ec0e8`, #2791), which replaced this branch's
+  `seek-cache`, and the port is bound to localhost only (`0efcd506ce`).
 - **`docker-compose-virtuoso.yml`** (`7da01532a4`, `01751845b4`): the volumes are prefixed `kg-`, and the fixed
   container names are gone.
   - Virtuoso's HTTP port (SPARQL and Conductor) is published on host port 9890, and its isql port on
@@ -359,6 +366,38 @@ All on this branch, in order. Most commits carry `[skip ci]`.
   - The file shares the default project name `seek` (from the directory) and its service names with
     `docker-compose.yml`, so starting it replaces the main stack's containers. Give it its own project name
     (`name:` in the file, or `-p`) to run both.
+
+### Merge of `seek-1.19`
+
+`seek-1.19` (up to `4cae59d46a`) was merged on the `schema-kg-merge-seek-1.19` branch (`6a9f086165`). Several of
+this branch's fixes had been taken to `seek-1.19` and rewritten there, so most conflicts were the same change made
+twice. They were resolved in favour of `seek-1.19`, except where noted.
+
+- **Triple store:** `seek-1.19`'s `RdfRepository` (#2831) replaced this branch's. The differences are described in
+  problem 3: an index graph instead of `isPartOf` statements in each item graph, item graphs named by base class and
+  kept under the public graph when there is no private graph, and skolem IRIs left out of related items.
+  `item_graph_uris` and `clear_all` were added back on top of it, for `RdfRegenerateAllJob`. Existing stores must be
+  cleared and regenerated again, as the layout changed.
+- **Regeneration triggers:** a membership change now also regenerates the programme's RDF, and the project's when a
+  membership moves to another work group or the last membership of a work group is destroyed. Moving a project to
+  another programme regenerates both programmes (#2802).
+- **Workflow RO-Crates:** the Bioschemas terms of a workflow's entities are added to the crate's `@context`
+  (`add_context_terms`, #2837), alongside this branch's regeneration strategies. An assets creator is described as
+  a plain Schema.org `Person`, with its ORCID as the identifier (#2837). Plain-text creators keep their encoded ids,
+  so the main workflow's reference to them resolves (#2824), which also brings their statements into the RDF.
+- **SPARQL UI:** `seek-1.19`'s versions of the results changes (#2802): the scoped popover template for link
+  tooltips, the explicit handling of DESCRIBE and CONSTRUCT statements, and an error for a blank query rather than
+  querying the endpoint (#2784). Queries are still submitted with GET, and the controller still accepts POST.
+- **Docker:** the Redis scripts use `seek-1.19`'s container name, `seek-redis-cache`.
+- **Tests:**
+  - `seek-1.19`'s triple store and SPARQL tests were taken, adapted to the Schema.org output: `schema:name` in
+    place of `dcterms:title`, and item graph counts, as the Schema.org output also describes related items. This
+    branch's tests for stale statements about other subjects, skolemized blank nodes, single update requests and
+    `clear_all` were kept. Its test that a query never sees an item partly updated was dropped, as `seek-1.19`
+    doesn't rely on atomic updates.
+  - The two nested extended metadata triple store tests are skipped, as extended metadata is left out of the
+    Schema.org RDF.
+  - The duplicate SPARQL results tests, added on both sides, were reduced to `seek-1.19`'s.
 
 ## Recommendations
 
