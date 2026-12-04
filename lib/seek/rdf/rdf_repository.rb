@@ -116,15 +116,18 @@ module Seek
         end
       end
 
-      # Removes all of SEEK's statements from the repository: drops every item graph, then the public, private and
-      # index graphs. An interrupted clear can be repeated, as the index lists every item graph not yet dropped.
-      def clear_all(batch_size: 500)
+      # Removes all of SEEK's statements from the repository: drops every item graph, batch_size at a time, then empties
+      # the public and private graphs, statement_batch_size statements at a time, so that no single request takes too
+      # long on a large store. Finally drops the emptied public, private and index graphs. An interrupted clear can be
+      # repeated, as the index lists every item graph not yet dropped.
+      def clear_all(batch_size: 500, statement_batch_size: 10_000)
         return unless configured?
 
         connect_to_repository
         drop_item_graphs(batch_size)
-        graphs = aggregate_graph_uris.map { |graph| RDF::URI(graph) } + [item_index_graph_uri]
-        execute_operations(graphs.map { |graph| drop_graph_operation(graph) })
+        graphs = aggregate_graph_uris.map { |graph| RDF::URI(graph) }
+        graphs.each { |graph| empty_graph(graph, statement_batch_size) }
+        execute_operations((graphs + [item_index_graph_uri]).map { |graph| drop_graph_operation(graph) })
       end
 
       # The item graphs recorded in the index graph, up to limit if given
@@ -180,6 +183,22 @@ module Seek
           execute_operations(batch.flat_map { |item_graph| drop_item_graph_operations(item_graph) })
           dropped = batch.map(&:to_s)
         end
+      end
+
+      # Deletes the graph's statements, batch_size at a time, until it is empty
+      def empty_graph(graph, batch_size)
+        execute_operations([delete_batch_operation(graph, batch_size)]) while graph_has_statements?(graph)
+      end
+
+      def graph_has_statements?(graph)
+        select(query.select(:s).where(%i[s p o]).from(graph).limit(1)).any?
+      end
+
+      def delete_batch_operation(graph, batch_size)
+        <<~SPARQL.chomp
+          DELETE { GRAPH #{graph.to_base} { ?s ?p ?o } }
+          WHERE { { SELECT ?s ?p ?o WHERE { GRAPH #{graph.to_base} { ?s ?p ?o } } LIMIT #{batch_size.to_i} } }
+        SPARQL
       end
 
       # Removes the item graph's entry from the index, and drops the graph

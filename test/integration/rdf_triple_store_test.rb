@@ -7,7 +7,8 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
     @repository = Seek::Rdf::RdfRepository.instance
     @project = FactoryBot.create(:project, title: 'Test for RDF storage')
     skip('these tests need a configured triple store setup') unless @repository.configured?
-    
+
+    @repository.clear_all
     @private_graph = RDF::URI.new @repository.get_configuration.private_graph
     @public_graph = RDF::URI.new @repository.get_configuration.public_graph
 
@@ -70,7 +71,7 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
     items = [@project] + sops
     items.each { |item| @repository.send_rdf(item) }
     assert_equal 1, @repository.item_graph_uris(limit: 1).count
-    assert_operator @repository.item_graph_uris.count, :>=, items.count
+    assert_equal items.count, @repository.item_graph_uris.count
 
     @repository.clear_all(batch_size: 1)
 
@@ -85,6 +86,36 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
     end
 
     sops.each(&:delete_rdf_file)
+  end
+
+  test 'clear all empties the public and private graphs in batches, including statements no item graph holds' do
+    @repository.send_rdf(@project)
+    legacy = (1..5).map do |i|
+      RDF::Statement.new(RDF::URI("http://example.org/legacy/#{i}"), RDF::Vocab::DC.title, "legacy #{i}")
+    end
+    triples = legacy.map { |statement| RDF::NTriples::Writer.serialize(statement) }.join
+    @repository.update("INSERT DATA { GRAPH #{@public_graph.to_base} { #{triples} } }")
+
+    # each graph is emptied 2 statements at a time
+    expected_batches = [@private_graph, @public_graph].sum do |graph|
+      @repository.select(@repository.query.select.where(%i[s p o]).from(graph)).count.fdiv(2).ceil
+    end
+
+    batches = 0
+    delete_batch_operation = @repository.method(:delete_batch_operation)
+    counting_delete = lambda do |*args|
+      batches += 1
+      delete_batch_operation.call(*args)
+    end
+    @repository.stub(:delete_batch_operation, counting_delete) do
+      @repository.clear_all(statement_batch_size: 2)
+    end
+
+    assert_equal expected_batches, batches
+    [@private_graph, @public_graph].each do |graph|
+      q = @repository.query.select.where(%i[s p o]).from(graph)
+      assert_empty @repository.select(q), "#{graph} should be empty"
+    end
   end
 
   test 'clear all raises if item graphs cannot be removed from the index' do
