@@ -23,6 +23,13 @@ module Ga4gh
           trs_error(406, "Not acceptable.")
         end
 
+        # Raised when a tool version's files can't be read as an RO-Crate, e.g. if they contain symlinks that point
+        # outside of the crate.
+        rescue_from ::ROCrate::Exception do |e|
+          Rails.logger.error("TRS RO-Crate Error: #{e.class.name} #{e.message}")
+          trs_error(422, "Could not read this tool version's files: #{e.message}")
+        end
+
         private
 
         def set_format
