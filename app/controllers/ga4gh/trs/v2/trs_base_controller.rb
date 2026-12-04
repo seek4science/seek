@@ -23,6 +23,11 @@ module Ga4gh
           trs_error(406, "Not acceptable.")
         end
 
+        rescue_from ::ROCrate::Exception do |e|
+          Rails.logger.error("TRS RO-Crate Error: #{e.class.name} #{e.message}")
+          trs_error(422, "Could not read this tool version's files: #{e.message}")
+        end
+
         private
 
         def set_format
@@ -49,6 +54,10 @@ module Ga4gh
           respond_to do |format|
             format.json { render json: { code: code, message: message }, adapter: :attributes, root: '', status: code }
             format.text { render plain: "Error #{code} - #{message}", status: code }
+            format.any do
+              render json: { code: code, message: message }, adapter: :attributes, root: '', status: code,
+                     content_type: 'application/json'
+            end
           end
         end
       end

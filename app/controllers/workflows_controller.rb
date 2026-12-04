@@ -23,15 +23,19 @@ class WorkflowsController < ApplicationController
 
   api_actions :index, :show, :create, :update, :destroy, :ro_crate, :ro_crate_metadata, :create_version, :submit
 
-  rescue_from ROCrate::ReadException do |e|
-    logger.error("Error whilst attempting to read RO-Crate metadata for Workflow #{@workflow&.id}: #{e.exception.class.name} #{e.message}")
-    message = "Couldn't read RO-Crate metadata - check the RO-Crate is valid: #{e.message}"
+  rescue_from ROCrate::Exception do |e|
+    logger.error("Error whilst attempting to read RO-Crate for Workflow #{@workflow&.id}: #{e.exception.class.name} #{e.message}")
+    message = if e.is_a?(ROCrate::ReadException)
+                "Couldn't read RO-Crate metadata - check the RO-Crate is valid: #{e.message}"
+              else
+                "Couldn't read workflow files as an RO-Crate: #{e.message}"
+              end
     respond_to do |format|
       format.html do
         flash[:error] = message
         redirect_to @workflow&.persisted? ? workflow_path(@workflow) : workflows_path
       end
-      format.json { render json: { title: 'RO-Crate Read Error', detail: message }, status: :internal_server_error }
+      format.json { render json: { title: 'RO-Crate Read Error', detail: message }, status: :unprocessable_entity }
     end
   end
 
@@ -224,8 +228,9 @@ class WorkflowsController < ApplicationController
       old_content_blob = @workflow.content_blob
       @content_blob.asset_version = new_version
       @workflow.content_blob = @content_blob
-      # asset_id on the previous content blob gets blanked out after the above command is run, so need to do:
-      old_content_blob.update_column(:asset_id, @workflow.id) if old_content_blob
+      # asset_id and asset_type on the previous content blob get blanked out after the above command is run,
+      # so need to restore them:
+      old_content_blob&.update_columns(asset_id: @workflow.id, asset_type: @workflow.class.polymorphic_name)
       valid = @content_blob && @workflow.save_as_new_version(params[:revision_comments]) && @content_blob.save
       @content_blob.update_column(:asset_id, nil) unless valid # Have to do this otherwise the content blob keeps the workflow's ID
     elsif @workflow.git_version_attributes.present?

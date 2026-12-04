@@ -1,4 +1,6 @@
 class PeopleController < ApplicationController
+  WHO_AM_I_MAX_LENGTH = 1000
+
   include Seek::IndexPager
   include Seek::AnnotationCommon
   include Seek::Publishing::PublishingCommon
@@ -123,7 +125,7 @@ class PeopleController < ApplicationController
     respond_to do |format|
       if @person.save && current_user.save
         if Seek::Config.email_enabled && during_registration
-          Mailer.contact_admin_new_user(current_user).deliver_later
+          Mailer.contact_admin_new_user(current_user,who_am_i_param).deliver_later
         end
         if current_user.active?
           flash[:notice] = 'Person was successfully created.'
@@ -191,25 +193,6 @@ class PeopleController < ApplicationController
     end
   end
 
-  def get_work_group
-    people = nil
-    project_id = params[:project_id]
-    institution_id = params[:institution_id]
-    if institution_id == '0'
-      project = Project.find(project_id)
-      people = project.people
-    else
-      workgroup = WorkGroup.find_by_project_id_and_institution_id(project_id, institution_id)
-      people = workgroup ? workgroup.people : []
-    end
-    people_list = people.collect { |p| [h(p.name), p.email, p.id] }
-    respond_to do |format|
-      format.json do
-        render json: { status: 200, people_list: people_list }
-      end
-    end
-  end
-
   # For use in autocompleters
   def typeahead
     q = params[:q] || ''
@@ -248,6 +231,13 @@ class PeopleController < ApplicationController
   def notification_params
     params.permit({ projects: [] }, { institutions: [] }, :other_projects, :other_institutions)
   end
+
+  # Optional "Who am I" text from the signup form. It is not stored; it is only
+  # included in the email to administrators, so trim it and cap its length.
+  def who_am_i_param
+    params[:who_am_i].to_s.strip.truncate(WHO_AM_I_MAX_LENGTH).presence
+  end
+
 
   def set_tools_and_expertise(person, params)
     exp_changed = person.add_annotations(params[:expertise_list], 'expertise') if params[:expertise_list]

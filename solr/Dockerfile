@@ -5,7 +5,7 @@
 #   docker build -t fairdom/seek-solr:<seek-version> solr
 #
 # The core's index lives in /var/solr, which should be a persistent volume.
-FROM solr:9.10.1
+FROM solr:9.11.0
 
 COPY seek/conf /opt/solr/server/solr/configsets/seek_config/conf
 COPY --chmod=755 start-seek-solr.sh /opt/solr/docker/scripts/start-seek-solr.sh

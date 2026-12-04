@@ -2,6 +2,7 @@ require 'rest-client'
 require 'json'
 require 'ro_crate'
 require 'pathname'
+require 'open3'
 
 module Scrapers
   class GithubScraper
@@ -183,10 +184,15 @@ module Scrapers
     end
 
     def latest_tag(repo)
-      tag = `cd #{repo.git_base.path}/.. && git describe --tags --abbrev=0 remotes/origin/#{main_branch(repo)}`.chomp
-      return nil unless $?.success?
+      begin
+        tag, status = Open3.capture2('git', 'describe', '--tags', '--abbrev=0', "remotes/origin/#{main_branch(repo)}",
+                                     chdir: File.join(repo.git_base.path, '..'))
+      rescue SystemCallError # e.g. git executable not found
+        return nil
+      end
+      return nil unless status.success?
 
-      tag
+      tag.chomp
     end
 
     def all_tags(repo)

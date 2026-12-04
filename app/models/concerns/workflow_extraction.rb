@@ -207,6 +207,7 @@ module WorkflowExtraction
 
   def merge_entities(crate, workflow, strategy = ro_crate_regeneration_strategy)
     workflow_struct = Seek::BioSchema::Serializer.new(workflow).json_representation
+    add_context_terms(crate, workflow_struct['@context'].except('@vocab'))
 
     context = {
       '@vocab' => 'https://somewhere.com/'
@@ -228,13 +229,22 @@ module WorkflowExtraction
         replaced_ids += merge_fields(crate.main_workflow, elem, strategy)
       else
         entity_class = ROCrate::ContextualEntity.specialize(elem)
-        elem['@id'] = URI.decode_www_form_component(elem['@id'])
         entity = entity_class.new(crate, nil, elem)
         crate.add_contextual_entity(entity)
       end
     end
 
     remove_unlinked_entities(crate, replaced_ids)
+  end
+
+  # Adds the Bioschemas terms used by the entities to the crate's @context, as the RO-Crate context only defines
+  # those for ComputationalWorkflow. Terms the crate's own context already defines inline are left as they are.
+  def add_context_terms(crate, terms)
+    context = Array.wrap(crate.metadata.context)
+    terms = terms.except(*context.grep(Hash).flat_map(&:keys))
+    return if terms.empty?
+
+    crate.metadata.context = context + [terms]
   end
 
   # Adds the properties of the Bioschemas workflow to the crate's main workflow, replacing existing values according

@@ -304,7 +304,6 @@ SEEK::Application.routes.draw do
       get :register
       get :current
       get :is_this_you
-      get :get_work_group
       post :userless_project_selected_ajax
       post :bulk_destroy
     end
@@ -932,4 +931,6 @@ SEEK::Application.routes.draw do
 
   # for the api docs avoids special rewrite rules
   get 'api' => 'homes#api_docs'
+
+  match '/mcp', to: 'mcp#handle', via: [:get, :post, :delete]
 end

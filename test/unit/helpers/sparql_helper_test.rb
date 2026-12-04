@@ -1,12 +1,22 @@
 require 'test_helper'
 
 class SparqlHelperTest < ActionView::TestCase
-  test 'an IRI is shown within <> and linked' do
-    html = Nokogiri::HTML.fragment(sparql_result_value(RDF::URI('https://example.com/thing')))
-    span = html.at_css('span.sparql-iri')
+  test 'result columns are the query variables, otherwise those of all the rows' do
+    results = [{ a: RDF::Literal('1') }, { b: RDF::Literal('2'), a: RDF::Literal('3') }]
+    assert_equal %i[a b], sparql_result_columns(results)
+
+    @result_columns = %i[b a]
+    assert_equal %i[b a], sparql_result_columns(results)
+  end
+
+  test 'an IRI is shown within <> and linked, with a tooltip' do
+    span = Nokogiri::HTML.fragment(sparql_result_value(RDF::URI('https://example.com/thing'))).at_css('span.sparql-iri')
     assert_equal '<https://example.com/thing>', span.text
     assert_equal 'IRI (node)', span['title']
-    assert_equal 'https://example.com/thing', span.at_css('a.external-link')['href']
+    link = span.at_css('a.external-link')
+    assert_equal 'https://example.com/thing', link['href']
+    assert_equal 'https://example.com/thing', link['data-tooltip']
+    assert_includes Nokogiri::HTML.fragment(link['data-template']).at_css('div.popover')['class'], 'sparql-popover'
   end
 
   test 'an IRI that is not an http URL is not linked' do
@@ -27,8 +37,8 @@ class SparqlHelperTest < ActionView::TestCase
     assert_equal 'Literal', span['title']
     assert_nil span.at_css('a')
 
-    span = Nokogiri::HTML.fragment(sparql_result_value(RDF::Literal('https://example.com/thing')))
-                   .at_css('span.sparql-literal')
+    html = Nokogiri::HTML.fragment(sparql_result_value(RDF::Literal('https://example.com/thing')))
+    span = html.at_css('span.sparql-literal')
     assert_equal 'https://example.com/thing', span.text
     assert_equal 'https://example.com/thing', span.at_css('a.external-link')['href']
   end
@@ -41,14 +51,6 @@ class SparqlHelperTest < ActionView::TestCase
   test 'a plain value, such as the result of an ASK query, is shown as a literal' do
     span = Nokogiri::HTML.fragment(sparql_result_value('true')).at_css('span.sparql-literal')
     assert_equal 'true', span.text
-  end
-
-  test 'result columns are the query variables, otherwise those of all the rows' do
-    results = [{ a: RDF::Literal('1') }, { b: RDF::Literal('2'), a: RDF::Literal('3') }]
-    assert_equal %i[a b], sparql_result_columns(results)
-
-    @result_columns = %i[b a]
-    assert_equal %i[b a], sparql_result_columns(results)
   end
 
   private
