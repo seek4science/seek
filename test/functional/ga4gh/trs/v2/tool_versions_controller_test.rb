@@ -1,9 +1,11 @@
 require 'test_helper'
+require 'git_symlink_test_helper'
 module Ga4gh
   module Trs
     module V2
       class ToolVersionsControllerTest < ActionController::TestCase
         include AuthenticatedTestHelper
+        include GitSymlinkTestHelper
 
         test 'should list workflow versions as tool versions' do
           workflow = FactoryBot.create(:workflow, policy: FactoryBot.create(:public_policy))
@@ -109,15 +111,15 @@ module Ga4gh
           assert r['message'].include?('authorized')
         end
 
-        test 'should 404 for broken crate' do
+        test 'should 422 for broken crate' do
           workflow = FactoryBot.create(:missing_file_ro_crate_workflow, policy: FactoryBot.create(:public_policy))
           assert 1, workflow.reload.versions.count
 
           get :files, params: { id: workflow.id, version_id: 1, type: 'CWL' }
 
-          assert_response :not_found
+          assert_response :unprocessable_entity
           r = JSON.parse(@response.body)
-          assert_equal r['message'], 'Unable to read RO-Crate'
+          assert_equal r['message'], "Could not read this tool version's files: Local Data Entity not found in crate: concat_two_files.ga"
         end
 
         test 'should get main workflow as primary descriptor' do
@@ -562,6 +564,89 @@ module Ga4gh
           get :show, params: { id: workflow.id, version_id: 1 }
           assert_response :success
         end
+
+        test 'does not read files through symlinks pointing outside a git workflow' do
+          with_outside_secret do |secret|
+            workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+            disable_authorization_checks { add_git_symlink(workflow.git_version, 'evil', secret) }
+
+            get :descriptor, params: { id: workflow.id, version_id: 1, type: 'PLAIN_GALAXY', relative_path: 'evil' }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+            assert_includes JSON.parse(response.body)['message'], 'resolve to locations outside'
+
+            get :descriptor, params: { id: workflow.id, version_id: 1, type: 'GALAXY' }
+            assert_response :unprocessable_entity
+
+            get :tests, params: { id: workflow.id, version_id: 1, type: 'GALAXY' }
+            assert_response :unprocessable_entity
+
+            get :files, params: { id: workflow.id, version_id: 1, type: 'GALAXY', format: 'zip' }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+          end
+        end
+
+        test 'does not read files through directory symlinks pointing outside a git workflow' do
+          with_outside_secret do |secret|
+            workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+            disable_authorization_checks { add_git_symlink(workflow.git_version, 'd', File.dirname(secret)) }
+
+            get :descriptor, params: { id: workflow.id, version_id: 1, type: 'PLAIN_GALAXY',
+                                       relative_path: "d/#{File.basename(secret)}" }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+          end
+        end
+
+        test 'does not read data entities symlinked outside a git RO-Crate' do
+          with_outside_secret do |secret|
+            workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+            disable_authorization_checks do
+              add_git_file(workflow.git_version, 'ro-crate-metadata.json', symlink_test_crate(image: 'diagram.svg').to_json)
+              add_git_symlink(workflow.git_version, 'diagram.svg', secret)
+            end
+
+            get :descriptor, params: { id: workflow.id, version_id: 1, type: 'PLAIN_GALAXY', relative_path: 'diagram.svg' }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+            assert_includes JSON.parse(response.body)['message'], 'outside the crate'
+          end
+        end
+
+        test 'does not read unlisted files symlinked outside a git RO-Crate' do
+          with_outside_secret do |secret|
+            workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+            disable_authorization_checks do
+              add_git_file(workflow.git_version, 'ro-crate-metadata.json', symlink_test_crate.to_json)
+              add_git_symlink(workflow.git_version, 'evil', secret)
+              add_git_symlink(workflow.git_version, 'tests/evil.json', secret)
+            end
+
+            get :descriptor, params: { id: workflow.id, version_id: 1, type: 'PLAIN_GALAXY', relative_path: 'evil' }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+
+            get :tests, params: { id: workflow.id, version_id: 1, type: 'GALAXY' }
+            assert_response :unprocessable_entity
+            refute_includes response.body, 'TOP SECRET'
+          end
+        end
+
+        test 'can read files through symlinks within a git workflow' do
+          workflow = FactoryBot.create(:local_git_workflow, policy: FactoryBot.create(:public_policy))
+          disable_authorization_checks do
+            add_git_symlink(workflow.git_version, 'input/a.ga', '../concat_two_files.ga')
+          end
+
+          get :descriptor, params: { id: workflow.id, version_id: 1, type: 'PLAIN_GALAXY', relative_path: 'input/a.ga' }
+          assert_response :success
+          assert_includes response.body, 'a_galaxy_workflow'
+
+          get :files, params: { id: workflow.id, version_id: 1, type: 'GALAXY', format: 'zip' }
+          assert_response :success
+        end
+
       end
     end
   end

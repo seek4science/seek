@@ -1050,4 +1050,18 @@ class ContentBlobTest < ActiveSupport::TestCase
     refute Rails.cache.exist?(matched_position_key), 'should clear entry where the blob is the one being matched'
     assert Rails.cache.exist?(unrelated_key), 'should not clear entries that do not involve the blob'
   end
+
+  test 'resize_image' do
+    blob = FactoryBot.create(:image_content_blob)
+    refute blob.cache_exists?('10')
+    assert blob.resize_image('10')
+    assert blob.cache_exists?('10')
+    # already cached
+    assert blob.resize_image('10')
+
+    corrupt = FactoryBot.create(:content_blob, original_filename: 'corrupt.png', content_type: 'image/png',
+                                               data: "%PDF-1.4\n%corrupt - not a valid image or PDF\n")
+    refute corrupt.resize_image('10')
+    refute corrupt.cache_exists?('10')
+  end
 end

@@ -246,6 +246,18 @@ FactoryBot.define do
     content_type { 'application/x-7z-compressed' }
     data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_testing.7z", 'rb').read }
   end
+
+  factory(:sevenz_unsafe_path_content_blob, parent: :content_blob) do
+    original_filename { 'unzip_7z_unsafe_path.7z' }
+    content_type { 'application/x-7z-compressed' }
+    data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_unsafe_path.7z", 'rb').read }
+  end
+
+  factory(:sevenz_absolute_path_content_blob, parent: :content_blob) do
+    original_filename { 'unzip_7z_absolute_path.7z' }
+    content_type { 'application/x-7z-compressed' }
+    data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_absolute_path.7z", 'rb').read }
+  end
  
   factory(:tar_bz2_folder_content_blob, parent: :content_blob) do
     original_filename { 'unzip_bz2_testing.tar.bz2' }

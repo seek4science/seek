@@ -192,6 +192,24 @@ class GithubScraperTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'safely handles dangerous main branch name' do
+    project = Scrapers::Util.bot_project(title: 'test')
+    bot = Scrapers::Util.bot_account
+    repo = FactoryBot.create(:remote_workflow_ro_crate_repository)
+    marker = 'dangerdangerdanger'
+    # Git allows ';', '$', '{' and '}' in ref names, so this is a valid (if malicious) branch name.
+    branch = "x;touch${IFS}#{marker}"
+    assert system('git', 'update-ref', "refs/remotes/origin/#{branch}", 'refs/remotes/origin/master',
+                  chdir: repo.local_path)
+
+    scraper = Scrapers::GithubScraper.new(project, bot, organization: 'test-123', main_branch: branch, output: StringIO.new)
+
+    tag = scraper.send(:latest_tag, repo)
+
+    refute File.exist?(File.join(repo.local_path, marker)), 'Shell command in branch name was executed'
+    assert_equal 'v0.02', tag
+  end
+
   private
 
   def login_as(user)

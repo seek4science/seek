@@ -16,7 +16,8 @@ module Seek
         f.rewind
         cf = Tempfile.new('cwl')
         err = ''
-        status = Open4.popen4(Seek::Util.python_exec("-m gxformat2.abstract #{f.path} #{cf.path}")) do |_pid, _stdin, _stdout, stderr|
+        cmd = Seek::Util.python_exec('-m', 'gxformat2.abstract', f.path, cf.path)
+        status = Open4.popen4(*cmd) do |_pid, _stdin, _stdout, stderr|
           err = stderr.read.strip
           stderr.close
         end
