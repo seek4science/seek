@@ -23,15 +23,19 @@ class WorkflowsController < ApplicationController
 
   api_actions :index, :show, :create, :update, :destroy, :ro_crate, :ro_crate_metadata, :create_version, :submit
 
-  rescue_from ROCrate::ReadException do |e|
-    logger.error("Error whilst attempting to read RO-Crate metadata for Workflow #{@workflow&.id}: #{e.exception.class.name} #{e.message}")
-    message = "Couldn't read RO-Crate metadata - check the RO-Crate is valid: #{e.message}"
+  rescue_from ROCrate::Exception do |e|
+    logger.error("Error whilst attempting to read RO-Crate for Workflow #{@workflow&.id}: #{e.exception.class.name} #{e.message}")
+    message = if e.is_a?(ROCrate::ReadException)
+                "Couldn't read RO-Crate metadata - check the RO-Crate is valid: #{e.message}"
+              else
+                "Couldn't read workflow files as an RO-Crate: #{e.message}"
+              end
     respond_to do |format|
       format.html do
         flash[:error] = message
         redirect_to @workflow&.persisted? ? workflow_path(@workflow) : workflows_path
       end
-      format.json { render json: { title: 'RO-Crate Read Error', detail: message }, status: :internal_server_error }
+      format.json { render json: { title: 'RO-Crate Read Error', detail: message }, status: :unprocessable_entity }
     end
   end
 
