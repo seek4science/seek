@@ -1,8 +1,6 @@
 require 'test_helper'
-require 'triple_store_test_helper'
 
 class SparqlQueriesTest < ActionDispatch::IntegrationTest
-  include TripleStoreTestHelper
 
   QUERIES = YAML.load_file(Rails.root.join('config', 'sparql_queries.yml')).freeze
 
@@ -11,7 +9,7 @@ class SparqlQueriesTest < ActionDispatch::IntegrationTest
     skip('these tests need a configured triple store') unless @repository.configured?
 
     # start from an empty store, so that leftovers from elsewhere can't mask a missing triple
-    clear_triple_store(@repository)
+    @repository.clear_all
 
     @person = FactoryBot.create(:person)
     @project = @person.projects.first
@@ -48,7 +46,7 @@ class SparqlQueriesTest < ActionDispatch::IntegrationTest
   def teardown
     return unless @repository&.configured?
 
-    clear_triple_store(@repository)
+    @repository.clear_all
     rdf_items.each { |item| item.delete_rdf_file if item.rdf_supported? }
   end
 

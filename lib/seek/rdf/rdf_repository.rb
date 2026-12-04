@@ -116,6 +116,27 @@ module Seek
         end
       end
 
+      # Removes all of SEEK's statements from the repository: drops every item graph, batch_size at a time, then empties
+      # the public and private graphs, statement_batch_size statements at a time, so that no single request takes too
+      # long on a large store. Finally drops the emptied public, private and index graphs. An interrupted clear can be
+      # repeated, as the index lists every item graph not yet dropped.
+      def clear_all(batch_size: 500, statement_batch_size: 10_000)
+        return unless configured?
+
+        connect_to_repository
+        drop_item_graphs(batch_size)
+        graphs = aggregate_graph_uris.map { |graph| RDF::URI(graph) }
+        graphs.each { |graph| empty_graph(graph, statement_batch_size) }
+        execute_operations((graphs + [item_index_graph_uri]).map { |graph| drop_graph_operation(graph) })
+      end
+
+      # The item graphs recorded in the index graph, up to limit if given
+      def item_graph_uris(limit: nil)
+        q = query.select(:g).distinct.where([:g, RDF::Vocab::DC.isPartOf, :o]).from(item_index_graph_uri)
+        q = q.limit(limit) if limit
+        select(q).map { |result| result[:g] }
+      end
+
       # Abstract methods
 
       def get_configuration
@@ -148,6 +169,46 @@ module Seek
         path ||= item.private_rdf_storage_path if File.exist?(item.private_rdf_storage_path)
         path ||= item.public_rdf_storage_path if File.exist?(item.public_rdf_storage_path)
         path
+      end
+
+      # Drops the item graphs listed in the index, batch_size at a time. Each batch is removed from the index as it is
+      # dropped, so the next query lists the next batch. A graph listed again means it couldn't be removed, so this
+      # raises rather than repeating forever.
+      def drop_item_graphs(batch_size)
+        dropped = []
+        until (batch = item_graph_uris(limit: batch_size)).empty?
+          stuck = batch.map(&:to_s) & dropped
+          raise "Unable to remove item graphs from the index graph: #{stuck.first(5).join(', ')}" if stuck.any?
+
+          execute_operations(batch.flat_map { |item_graph| drop_item_graph_operations(item_graph) })
+          dropped = batch.map(&:to_s)
+        end
+      end
+
+      # Deletes the graph's statements, batch_size at a time, until it is empty
+      def empty_graph(graph, batch_size)
+        execute_operations([delete_batch_operation(graph, batch_size)]) while graph_has_statements?(graph)
+      end
+
+      def graph_has_statements?(graph)
+        select(query.select(:s).where(%i[s p o]).from(graph).limit(1)).any?
+      end
+
+      def delete_batch_operation(graph, batch_size)
+        <<~SPARQL.chomp
+          DELETE { GRAPH #{graph.to_base} { ?s ?p ?o } }
+          WHERE { { SELECT ?s ?p ?o WHERE { GRAPH #{graph.to_base} { ?s ?p ?o } } LIMIT #{batch_size.to_i} } }
+        SPARQL
+      end
+
+      # Removes the item graph's entry from the index, and drops the graph
+      def drop_item_graph_operations(item_graph)
+        ["DELETE WHERE { GRAPH #{item_index_graph_uri.to_base} { #{item_graph.to_base} ?p ?o } }",
+         drop_graph_operation(item_graph)]
+      end
+
+      def drop_graph_operation(graph)
+        "DROP SILENT GRAPH #{graph.to_base}"
       end
 
       def aggregate_graph_uris
@@ -194,8 +255,7 @@ module Seek
       def remove_operations(item, graphs)
         item_graph = item_graph_uri(item)
         graphs.map { |graph| remove_from_graph_operation(item_graph, RDF::URI(graph)) } +
-          ["DELETE WHERE { GRAPH #{item_index_graph_uri.to_base} { #{item_graph.to_base} ?p ?o } }",
-           "DROP SILENT GRAPH #{item_graph.to_base}"]
+          drop_item_graph_operations(item_graph)
       end
 
       # Removes item_graph's statements from graph, if it was sent there, keeping those another item graph there holds.

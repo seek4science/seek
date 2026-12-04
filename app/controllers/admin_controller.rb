@@ -393,6 +393,16 @@ class AdminController < ApplicationController
     redirect_to action: :show
   end
 
+  def regenerate_rdf
+    if Seek::Rdf::RdfRepository.instance.configured?
+      RdfRegenerateAllJob.perform_later
+      flash[:notice] = 'The triple store will be cleared, and the RDF for all items regenerated, in the background.'
+    else
+      flash[:error] = 'There is no triple store configured.'
+    end
+    redirect_to admin_path
+  end
+
   def clear_cache
     Rails.cache.clear
     flash[:notice] = "Cache cleared"
