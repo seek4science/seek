@@ -111,15 +111,15 @@ module Ga4gh
           assert r['message'].include?('authorized')
         end
 
-        test 'should 404 for broken crate' do
+        test 'should 422 for broken crate' do
           workflow = FactoryBot.create(:missing_file_ro_crate_workflow, policy: FactoryBot.create(:public_policy))
           assert 1, workflow.reload.versions.count
 
           get :files, params: { id: workflow.id, version_id: 1, type: 'CWL' }
 
-          assert_response :not_found
+          assert_response :unprocessable_entity
           r = JSON.parse(@response.body)
-          assert_equal r['message'], 'Unable to read RO-Crate'
+          assert_equal r['message'], "Could not read this tool version's files: Local Data Entity not found in crate: concat_two_files.ga"
         end
 
         test 'should get main workflow as primary descriptor' do
