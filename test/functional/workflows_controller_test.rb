@@ -818,7 +818,7 @@ class WorkflowsControllerTest < ActionController::TestCase
     assert_equal 1, workflow.version
     old_blob = workflow.content_blob
 
-    assert_difference('ActivityLog.count') do
+    assert_difference('ActivityLog.count', 1) do
       assert_no_difference('ContentBlob.count') do
         assert_difference('Workflow::Version.count') do
           post :create_version_metadata, params: { id: workflow.id, workflow: workflow_params, content_blob_uuid: blob.uuid.to_s }
