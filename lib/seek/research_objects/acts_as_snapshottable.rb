@@ -1,3 +1,5 @@
+require 'open3'
+
 module Seek #:nodoc:
   module ResearchObjects
     module ActsAsSnapshottable #:nodoc:
@@ -39,7 +41,7 @@ module Seek #:nodoc:
             Rails.logger.debug("Generating RO...")
             ro_file = Seek::ResearchObjects::Generator.new(self).generate
             Rails.logger.debug("Writing zip file to content blob (and fixing)...")
-            `zip -FF #{ro_file.path} --out #{blob.filepath}`
+            Open3.capture2('zip', '-FF', ro_file.path.to_s, '--out', blob.filepath.to_s)
             blob.save!
             Rails.logger.debug("Done!")
             snapshot

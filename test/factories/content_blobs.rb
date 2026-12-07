@@ -246,6 +246,18 @@ FactoryBot.define do
     content_type { 'application/x-7z-compressed' }
     data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_testing.7z", 'rb').read }
   end
+
+  factory(:sevenz_unsafe_path_content_blob, parent: :content_blob) do
+    original_filename { 'unzip_7z_unsafe_path.7z' }
+    content_type { 'application/x-7z-compressed' }
+    data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_unsafe_path.7z", 'rb').read }
+  end
+
+  factory(:sevenz_absolute_path_content_blob, parent: :content_blob) do
+    original_filename { 'unzip_7z_absolute_path.7z' }
+    content_type { 'application/x-7z-compressed' }
+    data { File.new("#{Rails.root}/test/fixtures/files/unzip/unzip_7z_absolute_path.7z", 'rb').read }
+  end
  
   factory(:tar_bz2_folder_content_blob, parent: :content_blob) do
     original_filename { 'unzip_bz2_testing.tar.bz2' }
@@ -469,6 +481,12 @@ FactoryBot.define do
     original_filename { 'ro_crate_with_tests.crate.zip' }
     content_type { 'application/zip' }
     data { File.new("#{Rails.root}/test/fixtures/files/workflows/ro-crate-with-tests.crate.zip", 'rb').read }
+  end
+
+  factory(:missing_file_ro_crate, parent: :content_blob) do
+    original_filename { 'missing-file.crate.zip' }
+    content_type { 'application/zip' }
+    data { File.new("#{Rails.root}/test/fixtures/files/workflows/missing-file.crate.zip", 'rb').read }
   end
   
   factory(:xlsx_population_content_blob, parent: :content_blob) do

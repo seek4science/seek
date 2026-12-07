@@ -1,4 +1,7 @@
 module SparqlHelper
+  # the template for the tooltips of links in the SPARQL results, with a class so that only these wrap long values
+  SPARQL_POPOVER_TEMPLATE = '<div class="popover sparql-popover" role="tooltip"><div class="arrow"></div>' \
+                            '<h3 class="popover-title"></h3><div class="popover-content"></div></div>'.freeze
 
   def sparql_results_panel_title
     "<i class=\"glyphicon glyphicon-ok-circle\"></i>&nbsp;Query Results (#{@results.length} results)"
@@ -20,8 +23,8 @@ module SparqlHelper
   def sparql_result_value(value)
     case value
     when RDF::URI
-      content_tag(:span, safe_join(['<', sparql_result_link(value.to_s), '>']), class: 'sparql-iri',
-                                                                                 title: 'IRI (node)')
+      content = safe_join(['<', sparql_result_link(value.to_s), '>'])
+      content_tag(:span, content, class: 'sparql-iri', title: 'IRI (node)')
     when RDF::Node
       content_tag(:span, value.to_s, class: 'sparql-bnode', title: 'Blank node')
     else
@@ -33,7 +36,7 @@ module SparqlHelper
 
   def sparql_result_link(text)
     if text.match?(%r{\Ahttps?://})
-      link_to(text, text, class: 'external-link', data: { tooltip: text })
+      link_to(text, text, class: 'external-link', data: { tooltip: text, template: SPARQL_POPOVER_TEMPLATE })
     else
       text
     end

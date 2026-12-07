@@ -38,79 +38,68 @@ module Seek
         get_repository_object.delete(*args)
       end
 
-      # Send the rdf related to item to the repository, and update the rdf file.
-      #
-      # The statements are written to the item's own named graph (see #item_graph_uri), which records exactly what
-      # this item contributed, and to each of the aggregate graphs (public and/or private) that are queried.
-      # The item graph also records which aggregate graphs it contributed to (<item graph> dcterms:isPartOf <graph>),
-      # which #remove_rdf uses to avoid removing a statement that another item still asserts.
-      #
-      # Blank nodes are skolemized into IRIs so that the copies in the item graph and the aggregate graphs are the
-      # same terms, and so they can be removed again.
-      #
-      # The statements are sent in a single update request, which Virtuoso applies as one transaction.
+      # execute a SPARQL update request, which may hold several operations separated by ';'
+      def update(*args)
+        get_repository_object.update(*args)
+      end
+
+      # Sends the item's rdf to its own named graph, and copies it into each of the graphs, recording them in the index
+      # graph. Also updates the rdf file.
       def send_rdf(item, graphs = rdf_graph_uris(item), save_file = true)
         if configured? && item.rdf_supported?
           connect_to_repository
-          execute_update(insert_item_operations(item, graphs))
+          execute_operations(send_operations(item, graphs))
           item.save_rdf_file if save_file
         else
           Rails.logger.warn 'Attempting to send rdf, but not configured'
         end
       end
 
-      # Remove the rdf related to item from the repository, and delete the rdf file.
-      #
-      # Removes from each aggregate graph the statements recorded in the item's named graph, except for those that
-      # another item graph contributing to the same aggregate graph also holds, then removes the item graph, in a single
-      # update request.
+      # Removes the item's statements from the graphs it was sent to, except those another item also sent, and drops
+      # its named graph. Also deletes the rdf file.
       def remove_rdf(item, graphs = aggregate_graph_uris, delete_file = true)
         if configured? && item.rdf_supported?
           connect_to_repository
-          execute_update(remove_item_operations(item, graphs))
+          execute_operations(remove_operations(item, graphs))
           item.delete_rdf_file if delete_file
         end
       end
 
-      # The named graph holding exactly the statements generated for item, along with the aggregate graphs it was
-      # sent to. Kept within the namespace of the configured private graph so that environments sharing the same
-      # store don't clash.
-      def item_graph_uri(item)
-        RDF::URI("#{get_configuration.private_graph}/items/#{item.class.name}/#{item.id}")
+      # Replaces the item's rdf in a single update request, and updates the rdf file. The store may not apply the
+      # request atomically, but a partial failure is repaired by the next update.
+      def update_rdf(item)
+        if configured? && item.rdf_supported?
+          connect_to_repository
+          execute_operations(remove_operations(item, aggregate_graph_uris) +
+                             send_operations(item, rdf_graph_uris(item)))
+          item.save_rdf_file
+        end
       end
 
-      # Removes all of SEEK's statements from the repository, by dropping the aggregate graphs and every item graph.
+      # The named graph holding exactly the statements sent for item, named under #fullest_graph to keep it per instance
+      def item_graph_uri(item)
+        RDF::URI("#{item_graphs_prefix}#{item.class.base_class.name}/#{item.id}")
+      end
+
+      # The named graph recording which graphs each item graph was sent to, as <item graph> dcterms:isPartOf <graph>
+      def item_index_graph_uri
+        RDF::URI(item_graphs_prefix.chomp('/'))
+      end
+
+      # The named graphs of all the items in the repository, as recorded in the index graph
+      def item_graph_uris
+        q = query.select.distinct.where([:g, RDF::Vocab::DC.isPartOf, :o]).from(item_index_graph_uri)
+        select(q).map { |result| result[:g] }
+      end
+
+      # Removes all of SEEK's statements from the repository, by dropping the aggregate graphs, every item graph and
+      # the index graph.
       def clear_all
         return unless configured?
 
         connect_to_repository
-        config = get_configuration
-        graphs = item_graph_uris + [config.public_graph, config.private_graph].compact.map { |graph| RDF::URI(graph) }
-        graphs.each do |graph|
-          Rails.logger.debug(get_repository_object.drop("DROP SILENT GRAPH #{graph.to_base}"))
-        end
-      end
-
-      # The named graphs of all the items in the repository (see #item_graph_uri)
-      def item_graph_uris
-        prefix = "#{get_configuration.private_graph}/items/"
-        select(<<~SPARQL).map { |result| result[:g] }
-          SELECT DISTINCT ?g WHERE { GRAPH ?g { ?s ?p ?o } FILTER(STRSTARTS(STR(?g), #{RDF::Literal(prefix).to_base})) }
-        SPARQL
-      end
-
-      # Replaces the item's rdf in the repository, and updates the rdf file.
-      #
-      # The removal of the old statements (from all the aggregate graphs, in case the item's visibility changed) and
-      # the insertion of the new ones are sent as a single update request, which Virtuoso applies as one transaction,
-      # so a query never sees the item partly updated.
-      def update_rdf(item)
-        if configured? && item.rdf_supported?
-          connect_to_repository
-          execute_update(remove_item_operations(item, aggregate_graph_uris) +
-                         insert_item_operations(item, rdf_graph_uris(item)))
-          item.save_rdf_file
-        end
+        graphs = item_graph_uris + [item_index_graph_uri] + aggregate_graph_uris.map { |graph| RDF::URI(graph) }
+        execute_operations(graphs.map { |graph| "DROP SILENT GRAPH #{graph.to_base}" })
       end
 
       def configured?
@@ -126,18 +115,21 @@ module Seek
         false
       end
 
-      # provides the URI's of any items related to the item - discovered by querying the triple store to find both:
+      # provides the URI's of any items related to the item - discovered by querying #fullest_graph to find both:
       #  <this_item> ?predicate <related_item>
       # or
       # <related_item> ?predicate <this_item>
       def uris_of_items_related_to(item)
-        q = query.select.where([:s, :p, item.rdf_resource]).from(RDF::URI.new(get_configuration.private_graph))
+        graph = RDF::URI.new(fullest_graph)
+        q = query.select.where([:s, :p, item.rdf_resource]).from(graph)
         results = select(q).collect { |result| result[:s] }
 
-        q = query.select.where([item.rdf_resource, :p, :o]).from(RDF::URI.new(get_configuration.private_graph))
+        q = query.select.where([item.rdf_resource, :p, :o]).from(graph)
         results |= select(q).collect { |result| result[:o] }
 
-        results.select { |result| result.is_a?(RDF::URI) }.collect(&:to_s).uniq
+        results.select { |result| result.is_a?(RDF::URI) }.collect(&:to_s).uniq.reject do |uri|
+          uri.start_with?(skolem_iri_prefix)
+        end
       end
 
       # Abstract methods
@@ -178,48 +170,63 @@ module Seek
         [get_configuration.public_graph, get_configuration.private_graph].compact
       end
 
-      # Sends the operations as one SPARQL update request
-      def execute_update(operations)
-        q = operations.join(" ;\n")
-        Rails.logger.debug("Update SPARQL: #{q}")
-        Rails.logger.debug(get_repository_object.update(q))
+      # The private graph, which holds every item, or the public graph if there is no private graph
+      def fullest_graph
+        get_configuration.private_graph || get_configuration.public_graph
       end
 
-      # Operations that insert the item's statements into its item graph, along with which aggregate graphs it is part
-      # of, and then copy them from the item graph into each of those aggregate graphs.
-      def insert_item_operations(item, graphs)
+      def item_graphs_prefix
+        "#{fullest_graph}/items/"
+      end
+
+      def execute_operations(operations)
+        return if operations.empty?
+
+        request = operations.join(" ;\n")
+        Rails.logger.debug("SPARQL update: #{request}")
+        result = update(request)
+        Rails.logger.debug(result)
+      end
+
+      # Stores the item's statements in its graph, records the graphs in the index, and copies the statements into them.
+      # Stores nothing if there are no graphs, e.g. a private item with only a public graph configured.
+      def send_operations(item, graphs)
+        return [] if graphs.empty?
+
         item_graph = item_graph_uri(item)
-        statements = skolemize(valid_statements(item))
-        membership = graphs.map { |graph| RDF::Statement.new(item_graph, RDF::Vocab::DC.isPartOf, RDF::URI(graph)) }
-        triples = (statements + membership).map { |statement| RDF::NTriples::Writer.serialize(statement) }.join
+        part_of = graphs.map { |graph| RDF::Statement.new(item_graph, RDF::Vocab::DC.isPartOf, RDF::URI(graph)) }
 
-        ["INSERT DATA { GRAPH #{item_graph.to_base} {\n#{triples}} }"] + graphs.map do |graph|
-          <<~SPARQL
-            INSERT { GRAPH #{RDF::URI(graph).to_base} { ?s ?p ?o } }
-            WHERE { GRAPH #{item_graph.to_base} { ?s ?p ?o } FILTER (?s != #{item_graph.to_base}) }
-          SPARQL
-        end
+        ["INSERT DATA {\n" \
+         "  GRAPH #{item_graph.to_base} {\n#{ntriples(skolemize(valid_statements(item)))}  }\n" \
+         "  GRAPH #{item_index_graph_uri.to_base} {\n#{ntriples(part_of)}  }\n" \
+         '}'] +
+          graphs.map do |graph|
+            "INSERT { GRAPH #{RDF::URI(graph).to_base} { ?s ?p ?o } } " \
+              "WHERE { GRAPH #{item_graph.to_base} { ?s ?p ?o } }"
+          end
       end
 
-      # Operations that remove the item's contribution from each of the graphs, and then remove its item graph.
-      def remove_item_operations(item, graphs)
+      # Removes the item's statements from each graph, then drops its graph and index entry.
+      def remove_operations(item, graphs)
         item_graph = item_graph_uri(item)
-        graphs.map { |graph| remove_item_contribution_query(item_graph, RDF::URI(graph)) } +
-          ["DROP SILENT GRAPH #{item_graph.to_base}"]
+        graphs.map { |graph| remove_from_graph_operation(item_graph, RDF::URI(graph)) } +
+          ["DELETE WHERE { GRAPH #{item_index_graph_uri.to_base} { #{item_graph.to_base} ?p ?o } }",
+           "DROP SILENT GRAPH #{item_graph.to_base}"]
       end
 
-      # Deletes from graph the statements held in item_graph, unless another item graph that is part of graph also
-      # holds them.
-      def remove_item_contribution_query(item_graph, graph)
-        is_part_of = RDF::Vocab::DC.isPartOf.to_base
-        <<~SPARQL
+      # Removes item_graph's statements from graph, if it was sent there, keeping those another item graph there holds.
+      def remove_from_graph_operation(item_graph, graph)
+        index_graph = item_index_graph_uri.to_base
+        part_of = RDF::Vocab::DC.isPartOf.to_base
+        <<~SPARQL.chomp
           DELETE { GRAPH #{graph.to_base} { ?s ?p ?o } }
           WHERE {
+            GRAPH #{index_graph} { #{item_graph.to_base} #{part_of} #{graph.to_base} }
             GRAPH #{item_graph.to_base} { ?s ?p ?o }
-            GRAPH #{graph.to_base} { ?s ?p ?o }
             FILTER NOT EXISTS {
-              GRAPH ?other { ?s ?p ?o . ?other #{is_part_of} #{graph.to_base} }
+              GRAPH #{index_graph} { ?other #{part_of} #{graph.to_base} }
               FILTER (?other != #{item_graph.to_base})
+              GRAPH ?other { ?s ?p ?o }
             }
           }
         SPARQL
@@ -227,21 +234,27 @@ module Seek
 
       def valid_statements(item)
         item.to_rdf_graph.statements.select do |statement|
-          statement.valid?.tap do |valid|
-            Rails.logger.error("Invalid statement - '#{statement}'") unless valid
-          end
+          statement.valid?.tap { |valid| Rails.logger.error("Invalid statement - '#{statement}'") unless valid }
         end
       end
 
-      # Replaces blank nodes with skolem IRIs (https://www.w3.org/TR/rdf11-concepts/#section-skolemization), keeping
-      # the same IRI for each occurrence of the same blank node.
+      # Replaces blank nodes with IRIs (https://www.w3.org/TR/rdf11-concepts/#section-skolemization), so they stay
+      # connected across requests and can be removed.
       def skolemize(statements)
-        skolem_iris = Hash.new do |hash, node|
-          hash[node] = RDF::URI(Seek::Config.site_base_url.join(".well-known/genid/#{SecureRandom.uuid}").to_s)
+        iris = Hash.new do |hash, node|
+          hash[node] = RDF::URI("#{skolem_iri_prefix}#{SecureRandom.uuid}")
         end
         statements.map do |statement|
-          RDF::Statement.new(*statement.to_triple.map { |term| term.node? ? skolem_iris[term] : term })
+          RDF::Statement.new(*statement.to_triple.map { |term| term.node? ? iris[term] : term })
         end
+      end
+
+      def skolem_iri_prefix
+        Seek::Config.site_base_url.join('.well-known/genid/').to_s
+      end
+
+      def ntriples(statements)
+        statements.map { |statement| "    #{RDF::NTriples::Writer.serialize(statement)}" }.join
       end
 
       def rdf_graph_uris(item)
