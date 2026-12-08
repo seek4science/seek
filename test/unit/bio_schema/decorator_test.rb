@@ -133,4 +133,29 @@ class DecoratorTest < ActiveSupport::TestCase
     assert_equal 'out', output[:name]
     assert_equal 'DataType', output[:additionalType]
   end
+
+  test 'Workflow formal parameters described by CWL docs given as a list' do
+    cwl = <<~CWL
+      cwlVersion: v1.2
+      class: Workflow
+      inputs:
+        reads:
+          type: File
+          doc: [Sequencing reads, in FASTQ format]
+      outputs:
+        report:
+          type: File
+          outputSource: reads
+          doc: [Summary report]
+      steps: []
+    CWL
+    metadata = {}
+    Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).send(:parse_metadata, metadata, cwl)
+    workflow = FactoryBot.build(:workflow, title: 'My workflow')
+    workflow.internals = metadata[:internals]
+    decorator = Seek::BioSchema::ResourceDecorators::Workflow.new(workflow)
+
+    assert_equal "Sequencing reads\nin FASTQ format", decorator.inputs.first[:description]
+    assert_equal 'Summary report', decorator.outputs.first[:description]
+  end
 end

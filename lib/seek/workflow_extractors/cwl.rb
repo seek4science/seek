@@ -155,9 +155,8 @@ module Seek
         # Ignore any values that aren't text, e.g. unresolved `$include`s
         label = cwl['label']
         existing_metadata[:title] = label if label.is_a?(String)
-        doc = cwl['doc']
-        doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String) # `doc` can be a list of strings in CWL
-        existing_metadata[:description] = doc if doc.is_a?(String)
+        doc = doc_text(cwl['doc'])
+        existing_metadata[:description] = doc if doc
         if cwl.key?('s:license')
           existing_metadata[:license] = Seek::License.normalize(cwl['s:license'])
         end
@@ -170,17 +169,24 @@ module Seek
         }
 
         existing_metadata[:internals][:inputs] = normalise(cwl['inputs']).map do |input|
-          { id: input['id'], name: input['label'], description: input['doc'], type: normalise_type(input['type']), default_value: input['default'] }
+          { id: input['id'], name: input['label'], description: doc_text(input['doc']), type: normalise_type(input['type']), default_value: input['default'] }
         end
 
         existing_metadata[:internals][:outputs] = normalise(cwl['outputs']).map do |output|
-          { id: output['id'], name: output['label'], description: output['doc'], type: normalise_type(output['type']), source_ids: output['outputSource'] ? Array(output['outputSource']) : [] }
+          { id: output['id'], name: output['label'], description: doc_text(output['doc']), type: normalise_type(output['type']), source_ids: output['outputSource'] ? Array(output['outputSource']) : [] }
         end
 
         existing_metadata[:internals][:steps] = normalise(cwl['steps']).map do |step|
           existing_metadata[:internals][:links] += build_links(step)
-          { id: step['id'], name: step['label'], description: step['doc'], sink_ids: extract_sinks(step['out'], step['id']) }
+          { id: step['id'], name: step['label'], description: doc_text(step['doc']), sink_ids: extract_sinks(step['out'], step['id']) }
         end
+      end
+
+      # The text of a CWL `doc`, which can be a string or a list of strings. Anything else, such as an unresolved
+      # `$include`, is ignored.
+      def doc_text(doc)
+        doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String)
+        doc if doc.is_a?(String)
       end
 
       # Normalise array or map-style lists of things and return an array of hashes.

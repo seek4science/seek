@@ -124,6 +124,45 @@ class CWLExtractionTest < ActiveSupport::TestCase
     assert_equal [{ 'type' => 'Directory' }], types['plain']
   end
 
+  test 'joins CWL docs given as a list of strings' do
+    cwl = <<~CWL
+      cwlVersion: v1.2
+      class: Workflow
+      inputs:
+        listed:
+          type: File
+          doc: [First line, Second line]
+        plain:
+          type: File
+          doc: Just text
+        included:
+          type: File
+          doc:
+            $include: missing.md
+      outputs:
+        out:
+          type: File
+          outputSource: step/out
+          doc: [Output, docs]
+      steps:
+        step:
+          run: tool.cwl
+          in: {}
+          out: [out]
+          doc: [Step, docs]
+    CWL
+    metadata = {}
+    Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).send(:parse_metadata, metadata, cwl)
+    internals = metadata[:internals]
+    inputs = internals[:inputs].to_h { |i| [i[:id], i[:description]] }
+
+    assert_equal "First line\nSecond line", inputs['listed']
+    assert_equal 'Just text', inputs['plain']
+    assert_nil inputs['included']
+    assert_equal "Output\ndocs", internals[:outputs].first[:description]
+    assert_equal "Step\ndocs", internals[:steps].first[:description]
+  end
+
   test 'does not execute shell commands embedded in the file path' do
     marker = "cwl_injection_#{SecureRandom.hex(8)}" # file names can't contain '/', so this is relative to the cwd
     Dir.mktmpdir do |dir|
