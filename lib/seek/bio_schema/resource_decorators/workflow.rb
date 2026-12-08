@@ -18,6 +18,8 @@ module Seek
           'double' => 'Float',
           'boolean' => 'Boolean',
           'File' => 'File',
+          'stdout' => 'File',
+          'stderr' => 'File',
           'Directory' => 'Dataset',
           'Any' => 'DataType',
           'enum' => 'Text',
@@ -111,9 +113,6 @@ module Seek
 
         def cwl_additional_types(types)
           Array.wrap(types).flat_map do |type|
-            type = { 'type' => type } if type.is_a?(String)
-            next [] unless type.is_a?(Hash)
-
             if type['type'] == 'array'
               cwl_additional_types(type['items'])
             else

@@ -4,6 +4,7 @@ require 'rest-client'
 module Seek
   module WorkflowExtractors
     class CWL < Base
+      include CWLNormalisation
       DIAGRAM_PATH = '/graph/%{format}'
       ABSTRACT_CWL_METADATA = {
           "@id" => "#cwl",
@@ -182,13 +183,6 @@ module Seek
         end
       end
 
-      # The text of a CWL `doc`, which can be a string or a list of strings. Anything else, such as an unresolved
-      # `$include`, is ignored.
-      def doc_text(doc)
-        doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String)
-        doc if doc.is_a?(String)
-      end
-
       # Normalise array or map-style lists of things and return an array of hashes.
       # @return [Array{Hash}]
       def normalise(array_or_hash, key_field: 'id', value_field: 'type')
@@ -236,42 +230,6 @@ module Seek
           sink = o.is_a?(Hash) ? o['id'] : o
           sink = "#{id}/#{sink}"unless sink.start_with?("#{id}/")
           sink
-        end
-      end
-
-      def normalise_type(types, tabs = '')
-        types = [types] unless types.is_a?(Array)
-        types.flat_map do |type|
-          next expand_type_shorthand(type) if type.is_a?(String)
-
-          t = type.dup
-
-          if t.key?('items')
-            t['items'] = normalise_type(t['items'], tabs + ' ')
-          end
-
-          if t.key?('fields')
-            f = []
-            if t['fields'].is_a?(Hash)
-              t['fields'].each do |name, value|
-                f << (value.is_a?(String) ? { 'type' => value } : value).merge('name' => name)
-              end
-            end
-            t['fields'] = f.flat_map { |fi| normalise_type(fi['type'], tabs + ' ') }
-          end
-
-          t
-        end.uniq
-      end
-
-      # Expands the CWL type shorthand: `X?` is an optional X and `X[]` is an array of X.
-      def expand_type_shorthand(type)
-        if type.end_with?('?')
-          [{ 'type' => 'null' }] + expand_type_shorthand(type.delete_suffix('?'))
-        elsif type.end_with?('[]')
-          [{ 'type' => 'array', 'items' => expand_type_shorthand(type.delete_suffix('[]')) }]
-        else
-          [{ 'type' => type }]
         end
       end
     end

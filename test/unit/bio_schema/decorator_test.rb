@@ -158,4 +158,25 @@ class DecoratorTest < ActiveSupport::TestCase
     assert_equal "Sequencing reads\nin FASTQ format", decorator.inputs.first[:description]
     assert_equal 'Summary report', decorator.outputs.first[:description]
   end
+
+  test 'Workflow formal parameters from internals stored by earlier versions' do
+    workflow = FactoryBot.build(:workflow, title: 'My workflow')
+    workflow.internals = {
+      inputs: [
+        { id: '#main/files', type: [{ type: 'File[]' }], description: %w[Some files] },
+        { id: '#main/count', type: [{ type: 'int?' }], description: { '$include' => 'count.md' } }
+      ],
+      outputs: [
+        { id: '#main/log', type: [{ type: 'stdout' }] }
+      ]
+    }
+    decorator = Seek::BioSchema::ResourceDecorators::Workflow.new(workflow)
+    inputs = decorator.inputs.index_by { |i| i[:name] }
+
+    assert_equal 'File', inputs['files'][:additionalType]
+    assert_equal "Some\nfiles", inputs['files'][:description]
+    assert_equal 'Integer', inputs['count'][:additionalType]
+    refute inputs['count'].key?(:description)
+    assert_equal 'File', decorator.outputs.first[:additionalType]
+  end
 end

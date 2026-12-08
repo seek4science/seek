@@ -5,27 +5,23 @@ module WorkflowInternals
     def initialize(workflow, id: nil, name: nil, description: nil, type: nil, format: nil)
       super(workflow, id: id)
       @name = name
-      @description = description
-      @type = type
+      @description = Seek::WorkflowExtractors::CWLNormalisation.doc_text(description)
+      @type = Seek::WorkflowExtractors::CWLNormalisation.normalise_type(type) unless type.nil?
       @format = format
     end
 
     def type
-      if @type.is_a?(Array)
-        @type.reject { |t| null_type?(t) }
-      else
-        @type
-      end
+      @type&.reject { |t| null_type?(t) }
     end
 
     def optional?
-      @type.is_a?(Array) && @type.any? { |t| null_type?(t) }
+      @type.present? && @type.any? { |t| null_type?(t) }
     end
 
     private
 
     def null_type?(type)
-      type == 'null' || (type.is_a?(Hash) && type['type'] == 'null')
+      type['type'] == 'null'
     end
   end
 end
