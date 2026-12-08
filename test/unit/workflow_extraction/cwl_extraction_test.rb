@@ -89,7 +89,38 @@ class CWLExtractionTest < ActiveSupport::TestCase
     record = structure.inputs.detect { |i| i.id == 'eggnog_dbs' }
     record_type = record.type[1]
     assert_equal 'record', record_type['type']
-    assert_equal [{ 'type' => 'Directory?' }, { 'type' => 'File?' }, { 'type' => 'File?' }], record_type['fields']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'Directory' },
+                  { 'type' => 'null' }, { 'type' => 'File' },
+                  { 'type' => 'null' }, { 'type' => 'File' }], record_type['fields']
+  end
+
+  test 'expands CWL type shorthand' do
+    cwl = <<~CWL
+      cwlVersion: v1.2
+      class: Workflow
+      inputs:
+        optional_flag: boolean?
+        names: string[]
+        optional_files: File[]?
+        nested: int[][]
+        union:
+          type: ['null', 'string?']
+        plain: Directory
+      outputs: []
+      steps: []
+    CWL
+    metadata = {}
+    Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).send(:parse_metadata, metadata, cwl)
+    types = metadata[:internals][:inputs].to_h { |i| [i[:id], i[:type]] }
+
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'boolean' }], types['optional_flag']
+    assert_equal [{ 'type' => 'array', 'items' => [{ 'type' => 'string' }] }], types['names']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'array', 'items' => [{ 'type' => 'File' }] }],
+                 types['optional_files']
+    assert_equal [{ 'type' => 'array', 'items' => [{ 'type' => 'array', 'items' => [{ 'type' => 'int' }] }] }],
+                 types['nested']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'string' }], types['union']
+    assert_equal [{ 'type' => 'Directory' }], types['plain']
   end
 
   test 'does not execute shell commands embedded in the file path' do
