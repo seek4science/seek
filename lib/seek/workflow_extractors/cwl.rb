@@ -235,8 +235,10 @@ module Seek
 
       def normalise_type(types, tabs = '')
         types = [types] unless types.is_a?(Array)
-        types.map do |type|
-          t = type.is_a?(String) ? { 'type' => type } : type.dup
+        types.flat_map do |type|
+          next expand_type_shorthand(type) if type.is_a?(String)
+
+          t = type.dup
 
           if t.key?('items')
             t['items'] = normalise_type(t['items'], tabs + ' ')
@@ -253,6 +255,17 @@ module Seek
           end
 
           t
+        end.uniq
+      end
+
+      # Expands the CWL type shorthand: `X?` is an optional X and `X[]` is an array of X.
+      def expand_type_shorthand(type)
+        if type.end_with?('?')
+          [{ 'type' => 'null' }] + expand_type_shorthand(type.delete_suffix('?'))
+        elsif type.end_with?('[]')
+          [{ 'type' => 'array', 'items' => expand_type_shorthand(type.delete_suffix('[]')) }]
+        else
+          [{ 'type' => type }]
         end
       end
     end
