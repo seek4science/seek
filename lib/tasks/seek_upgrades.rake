@@ -9,6 +9,7 @@ namespace :seek do
     environment
     db:seed:019_sop_type_controlled_vocab
     migrate_delayed_jobs_to_solid_queue
+    normalise_workflow_internals
     update_rdf
   ]
 
@@ -68,6 +69,16 @@ namespace :seek do
       puts '... migrating any remaining delayed_jobs into Solid Queue'
       result = Seek::DelayedJobMigrator.run(logger: ->(message) { puts "    #{message}" })
       puts "... #{result.summary}"
+    end
+  end
+
+  # Expands the CWL type shorthand and joins docs given as lists in the stored inputs, outputs and steps of workflows.
+  # Only runs once
+  task(normalise_workflow_internals: [:environment]) do
+    only_once('seek:normalise_workflow_internals 1.19.0') do
+      puts '... normalising the types and docs of workflow inputs, outputs and steps'
+      count = Seek::WorkflowInternalsNormaliser.run
+      puts "... #{count} workflow records updated"
     end
   end
 

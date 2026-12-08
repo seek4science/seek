@@ -4,6 +4,7 @@ require 'rest-client'
 module Seek
   module WorkflowExtractors
     class CWL < Base
+      include CWLNormalisation
       DIAGRAM_PATH = '/graph/%{format}'
       ABSTRACT_CWL_METADATA = {
           "@id" => "#cwl",
@@ -155,9 +156,8 @@ module Seek
         # Ignore any values that aren't text, e.g. unresolved `$include`s
         label = cwl['label']
         existing_metadata[:title] = label if label.is_a?(String)
-        doc = cwl['doc']
-        doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String) # `doc` can be a list of strings in CWL
-        existing_metadata[:description] = doc if doc.is_a?(String)
+        doc = doc_text(cwl['doc'])
+        existing_metadata[:description] = doc if doc
         if cwl.key?('s:license')
           existing_metadata[:license] = Seek::License.normalize(cwl['s:license'])
         end
@@ -170,16 +170,16 @@ module Seek
         }
 
         existing_metadata[:internals][:inputs] = normalise(cwl['inputs']).map do |input|
-          { id: input['id'], name: input['label'], description: input['doc'], type: normalise_type(input['type']), default_value: input['default'] }
+          { id: input['id'], name: input['label'], description: doc_text(input['doc']), type: normalise_type(input['type']), default_value: input['default'] }
         end
 
         existing_metadata[:internals][:outputs] = normalise(cwl['outputs']).map do |output|
-          { id: output['id'], name: output['label'], description: output['doc'], type: normalise_type(output['type']), source_ids: output['outputSource'] ? Array(output['outputSource']) : [] }
+          { id: output['id'], name: output['label'], description: doc_text(output['doc']), type: normalise_type(output['type']), source_ids: output['outputSource'] ? Array(output['outputSource']) : [] }
         end
 
         existing_metadata[:internals][:steps] = normalise(cwl['steps']).map do |step|
           existing_metadata[:internals][:links] += build_links(step)
-          { id: step['id'], name: step['label'], description: step['doc'], sink_ids: extract_sinks(step['out'], step['id']) }
+          { id: step['id'], name: step['label'], description: doc_text(step['doc']), sink_ids: extract_sinks(step['out'], step['id']) }
         end
       end
 
@@ -230,29 +230,6 @@ module Seek
           sink = o.is_a?(Hash) ? o['id'] : o
           sink = "#{id}/#{sink}"unless sink.start_with?("#{id}/")
           sink
-        end
-      end
-
-      def normalise_type(types, tabs = '')
-        types = [types] unless types.is_a?(Array)
-        types.map do |type|
-          t = type.is_a?(String) ? { 'type' => type } : type.dup
-
-          if t.key?('items')
-            t['items'] = normalise_type(t['items'], tabs + ' ')
-          end
-
-          if t.key?('fields')
-            f = []
-            if t['fields'].is_a?(Hash)
-              t['fields'].each do |name, value|
-                f << (value.is_a?(String) ? { 'type' => value } : value).merge('name' => name)
-              end
-            end
-            t['fields'] = f.flat_map { |fi| normalise_type(fi['type'], tabs + ' ') }
-          end
-
-          t
         end
       end
     end

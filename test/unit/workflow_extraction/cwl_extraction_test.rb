@@ -87,9 +87,80 @@ class CWLExtractionTest < ActiveSupport::TestCase
     assert_equal 57, structure.links.count
 
     record = structure.inputs.detect { |i| i.id == 'eggnog_dbs' }
-    record_type = record.type[1]
+    assert record.optional?
+    record_type = record.type.first
     assert_equal 'record', record_type['type']
-    assert_equal [{ 'type' => 'Directory?' }, { 'type' => 'File?' }, { 'type' => 'File?' }], record_type['fields']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'Directory' },
+                  { 'type' => 'null' }, { 'type' => 'File' },
+                  { 'type' => 'null' }, { 'type' => 'File' }], record_type['fields']
+  end
+
+  test 'expands CWL type shorthand' do
+    cwl = <<~CWL
+      cwlVersion: v1.2
+      class: Workflow
+      inputs:
+        optional_flag: boolean?
+        names: string[]
+        optional_files: File[]?
+        nested: int[][]
+        union:
+          type: ['null', 'string?']
+        plain: Directory
+      outputs: []
+      steps: []
+    CWL
+    metadata = {}
+    Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).send(:parse_metadata, metadata, cwl)
+    types = metadata[:internals][:inputs].to_h { |i| [i[:id], i[:type]] }
+
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'boolean' }], types['optional_flag']
+    assert_equal [{ 'type' => 'array', 'items' => [{ 'type' => 'string' }] }], types['names']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'array', 'items' => [{ 'type' => 'File' }] }],
+                 types['optional_files']
+    assert_equal [{ 'type' => 'array', 'items' => [{ 'type' => 'array', 'items' => [{ 'type' => 'int' }] }] }],
+                 types['nested']
+    assert_equal [{ 'type' => 'null' }, { 'type' => 'string' }], types['union']
+    assert_equal [{ 'type' => 'Directory' }], types['plain']
+  end
+
+  test 'joins CWL docs given as a list of strings' do
+    cwl = <<~CWL
+      cwlVersion: v1.2
+      class: Workflow
+      inputs:
+        listed:
+          type: File
+          doc: [First line, Second line]
+        plain:
+          type: File
+          doc: Just text
+        included:
+          type: File
+          doc:
+            $include: missing.md
+      outputs:
+        out:
+          type: File
+          outputSource: step/out
+          doc: [Output, docs]
+      steps:
+        step:
+          run: tool.cwl
+          in: {}
+          out: [out]
+          doc: [Step, docs]
+    CWL
+    metadata = {}
+    Seek::WorkflowExtractors::CWL.new(StringIO.new(cwl)).send(:parse_metadata, metadata, cwl)
+    internals = metadata[:internals]
+    inputs = internals[:inputs].to_h { |i| [i[:id], i[:description]] }
+
+    assert_equal "First line\nSecond line", inputs['listed']
+    assert_equal 'Just text', inputs['plain']
+    assert_nil inputs['included']
+    assert_equal "Output\ndocs", internals[:outputs].first[:description]
+    assert_equal "Step\ndocs", internals[:steps].first[:description]
   end
 
   test 'does not execute shell commands embedded in the file path' do

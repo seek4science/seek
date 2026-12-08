@@ -48,7 +48,10 @@ module WorkflowExtraction
   end
 
   def internals=(meta)
-    self.metadata = meta.is_a?(String) ? meta : meta.to_json
+    meta = JSON.parse(meta) if meta.is_a?(String)
+    self.metadata = Seek::WorkflowExtractors::CWLNormalisation.normalise_internals(meta).to_json
+  rescue JSON::ParserError
+    self.metadata = meta
   end
 
   def structure
