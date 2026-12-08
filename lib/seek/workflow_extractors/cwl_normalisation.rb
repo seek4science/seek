@@ -1,7 +1,7 @@
 module Seek
   module WorkflowExtractors
-    # Normalises CWL types and docs into the form held in a workflow's internals. Normalising an already normalised
-    # value leaves it unchanged, so it is also applied when reading internals extracted by earlier versions.
+    # Normalises CWL types and docs into the form stored in the workflow's metadata column. Normalising an already
+    # normalised value leaves it unchanged, so it is also applied when reading metadata stored by earlier versions.
     module CWLNormalisation
       module_function
 
