@@ -1,9 +1,29 @@
 module Seek
   module WorkflowExtractors
     # Normalises CWL types and docs into the form stored in the workflow's metadata column. Normalising an already
-    # normalised value leaves it unchanged, so it is also applied when reading metadata stored by earlier versions.
+    # normalised value leaves it unchanged.
     module CWLNormalisation
       module_function
+
+      # The internals, with string keys, and the types and docs of their inputs, outputs and steps normalised.
+      def normalise_internals(internals)
+        internals = JSON.parse((internals || {}).to_json)
+        %w[inputs outputs steps].each do |group|
+          next unless internals[group].is_a?(Array)
+
+          internals[group] = internals[group].map { |part| normalise_part(part) }
+        end
+        internals
+      end
+
+      def normalise_part(part)
+        return part unless part.is_a?(Hash)
+
+        part = part.dup
+        part['description'] = doc_text(part['description']) if part.key?('description')
+        part['type'] = normalise_type(part['type']) unless part['type'].nil?
+        part
+      end
 
       # The types as a list of hashes, e.g. `File[]?` becomes
       # `[{ 'type' => 'null' }, { 'type' => 'array', 'items' => [{ 'type' => 'File' }] }]`.

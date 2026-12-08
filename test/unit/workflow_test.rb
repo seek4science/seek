@@ -1085,4 +1085,25 @@ class WorkflowTest < ActiveSupport::TestCase
     assert_equal "http://localhost:3000/workflows/#{workflow.id}/git/1/download/concat_two_files.cwl",
                  workflow.ro_crate.main_workflow_cwl.properties[:contentUrl]
   end
+
+  test 'internals are normalised when set' do
+    workflow = FactoryBot.build(:workflow)
+    internals = { inputs: [{ id: 'a', type: 'File[]?', description: %w[Some files] }],
+                  outputs: [{ id: 'b', type: [{ type: 'int' }] }],
+                  steps: [{ id: 'c', description: { '$include' => 'step.md' } }] }
+    expected = { 'inputs' => [{ 'id' => 'a', 'description' => "Some\nfiles",
+                                'type' => [{ 'type' => 'null' },
+                                           { 'type' => 'array', 'items' => [{ 'type' => 'File' }] }] }],
+                 'outputs' => [{ 'id' => 'b', 'type' => [{ 'type' => 'int' }] }],
+                 'steps' => [{ 'id' => 'c', 'description' => nil }] }
+
+    workflow.internals = internals
+    assert_equal expected, JSON.parse(workflow.metadata)
+
+    workflow.internals = internals.to_json
+    assert_equal expected, JSON.parse(workflow.metadata)
+
+    workflow.internals = 'not json'
+    assert_equal 'not json', workflow.metadata
+  end
 end

@@ -5,8 +5,8 @@ module WorkflowInternals
     def initialize(workflow, id: nil, name: nil, description: nil, type: nil, format: nil)
       super(workflow, id: id)
       @name = name
-      @description = Seek::WorkflowExtractors::CWLNormalisation.doc_text(description)
-      @type = Seek::WorkflowExtractors::CWLNormalisation.normalise_type(type) unless type.nil?
+      @description = description
+      @type = type
       @format = format
     end
 

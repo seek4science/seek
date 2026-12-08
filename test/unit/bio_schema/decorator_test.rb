@@ -159,7 +159,7 @@ class DecoratorTest < ActiveSupport::TestCase
     assert_equal 'Summary report', decorator.outputs.first[:description]
   end
 
-  test 'Workflow formal parameters from internals stored by earlier versions' do
+  test 'Workflow formal parameters from internals set with shorthand types and list docs' do
     workflow = FactoryBot.build(:workflow, title: 'My workflow')
     workflow.internals = {
       inputs: [
