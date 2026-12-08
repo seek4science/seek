@@ -96,4 +96,41 @@ class DecoratorTest < ActiveSupport::TestCase
     assert_equal 4999, Seek::BioSchema::ResourceDecorators::DataFile.new(df).description.length
     assert_equal 'm'*4996 + '...', Seek::BioSchema::ResourceDecorators::DataFile.new(df).description
   end
+  test 'Workflow formal parameters' do
+    workflow = FactoryBot.build(:workflow, title: 'My workflow')
+    workflow.internals = {
+      inputs: [
+        { id: '#main/labelled', name: 'A label', description: 'Some text', type: [{ type: 'string' }] },
+        { id: '#main/optional', type: [{ type: 'null' }, { type: 'int' }] },
+        { id: '#main/files', type: [{ type: 'array', items: [{ type: 'File' }] }] },
+        { id: '#main/choice', type: [{ type: 'File' }, { type: 'Directory' }] },
+        { id: '#main/enum', type: [{ type: 'enum', symbols: %w[a b] }] },
+        { id: 'record', type: [{ type: 'record', fields: [{ type: 'string' }] }] },
+        { id: '#main/unknown', type: [{ type: 'MyCustomType' }] },
+        { id: '#main/untyped' }
+      ],
+      outputs: [
+        { id: '#main/out', type: [{ type: 'Any' }] }
+      ]
+    }
+    decorator = Seek::BioSchema::ResourceDecorators::Workflow.new(workflow)
+
+    inputs = decorator.inputs.index_by { |i| i[:name] }
+    assert_equal ['A label', 'optional', 'files', 'choice', 'enum', 'record', 'unknown', 'untyped'], inputs.keys
+    assert_equal 'Text', inputs['A label'][:additionalType]
+    assert_equal 'Some text', inputs['A label'][:description]
+    refute inputs['optional'].key?(:description)
+    assert_equal 'Integer', inputs['optional'][:additionalType]
+    assert_equal 'File', inputs['files'][:additionalType]
+    assert_equal %w[File Dataset], inputs['choice'][:additionalType]
+    assert_equal 'Text', inputs['enum'][:additionalType]
+    assert_equal 'PropertyValue', inputs['record'][:additionalType]
+    refute inputs['unknown'].key?(:additionalType)
+    refute inputs['untyped'].key?(:additionalType)
+    assert_equal '#my_workflow-inputs-%23main/optional', inputs['optional'][:'@id']
+
+    output = decorator.outputs.first
+    assert_equal 'out', output[:name]
+    assert_equal 'DataType', output[:additionalType]
+  end
 end

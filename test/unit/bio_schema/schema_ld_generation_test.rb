@@ -706,32 +706,37 @@ class SchemaLdGenerationTest < ActiveSupport::TestCase
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-inputs-%23main/max-steps',
-          'name' => '#main/max-steps',
+          'name' => 'max-steps',
+          'additionalType' => 'Integer',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE }
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-inputs-%23main/reverse',
-          'name' => '#main/reverse',
+          'name' => 'reverse',
+          'additionalType' => 'Boolean',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE }
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-inputs-%23main/rulesfile',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/rulesfile'
+          'name' => 'rulesfile',
+          'additionalType' => 'File'
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-inputs-%23main/sinkfile',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/sinkfile'
+          'name' => 'sinkfile',
+          'additionalType' => 'File'
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-inputs-%23main/sourcefile',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/sourcefile'
+          'name' => 'sourcefile',
+          'additionalType' => 'File'
         }
       ],
       'output' => [
@@ -739,19 +744,22 @@ class SchemaLdGenerationTest < ActiveSupport::TestCase
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-outputs-%23main/compounds',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/compounds'
+          'name' => 'compounds',
+          'additionalType' => 'File'
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-outputs-%23main/reactions',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/reactions'
+          'name' => 'reactions',
+          'additionalType' => 'File'
         },
         {
           '@type' => 'FormalParameter',
           '@id' => '#this_workflow-outputs-%23main/sinks',
           'dct:conformsTo' => { '@id' => Seek::BioSchema::ResourceDecorators::Workflow::FORMALPARAMETER_PROFILE },
-          'name' => '#main/sinks'
+          'name' => 'sinks',
+          'additionalType' => 'File'
         }
       ]
     }
