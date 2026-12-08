@@ -87,7 +87,8 @@ class CWLExtractionTest < ActiveSupport::TestCase
     assert_equal 57, structure.links.count
 
     record = structure.inputs.detect { |i| i.id == 'eggnog_dbs' }
-    record_type = record.type[1]
+    assert record.optional?
+    record_type = record.type.first
     assert_equal 'record', record_type['type']
     assert_equal [{ 'type' => 'null' }, { 'type' => 'Directory' },
                   { 'type' => 'null' }, { 'type' => 'File' },
