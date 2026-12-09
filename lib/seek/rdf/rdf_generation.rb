@@ -59,6 +59,11 @@ module Seek
         end
       end
 
+      # The Schema.org JSON-LD that the RDF is generated from, or nil for a type that has no Schema.org description.
+      def schema_org_json_ld_for_rdf
+        to_schema_ld if schema_org_supported?
+      end
+
       def normalize_schema_org_term(term)
         return term unless term.uri? && term.to_s.start_with?(SCHEMA_ORG_HTTP)
 
@@ -285,5 +290,10 @@ end
 ActiveRecord::Base.class_eval do
   def rdf_supported?
     Seek::Util.rdf_capable_types.include?(self.class)
+  end
+
+  # Whether the type's RDF comes from an RO-Crate rather than a Schema.org description
+  def self.rdf_from_ro_crate?
+    false
   end
 end

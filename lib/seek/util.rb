@@ -63,9 +63,13 @@ module Seek
       cache('searchable_types') { filter_disabled(user_creatable_types | extras).sort_by(&:name) }
     end
 
+    # The types that generate RDF: those with a Schema.org description, and those described by an RO-Crate, such as
+    # WorkflowRun.
     def self.rdf_capable_types
       cache('rdf_capable_types') do
-        schema_org_supported_types.select { |c| c.include?(Seek::Rdf::RdfGeneration) }
+        persistent_classes.select do |c|
+          c.include?(Seek::Rdf::RdfGeneration) && (c.schema_org_supported? || c.rdf_from_ro_crate?)
+        end.sort_by(&:name)
       end
     end
 

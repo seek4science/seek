@@ -10,7 +10,9 @@ module Seek
       CONTEXTS = {
         'https://w3id.org/ro/crate/1.1/context' => 'ro-crate-1.1.jsonld',
         'https://w3id.org/ro/crate/1.2/context' => 'ro-crate-1.2.jsonld',
-        'https://w3id.org/ro/crate/1.3/context' => 'ro-crate-1.3.jsonld'
+        'https://w3id.org/ro/crate/1.3/context' => 'ro-crate-1.3.jsonld',
+        # Workflow Run RO-Crate terms, from https://github.com/ResearchObject/ro-terms/tree/master/workflow-run
+        'https://w3id.org/ro/terms/workflow-run/context' => 'workflow-run.jsonld'
       }.freeze
 
       def self.preload

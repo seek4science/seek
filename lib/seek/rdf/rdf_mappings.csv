@@ -1,5 +1,6 @@
 class,method,property,uri literal or statements,transformation,collection transformation
-*,to_schema_ld,nil,j,,
+*,schema_org_json_ld_for_rdf,nil,j,,
 Workflow,ro_crate_metadata,nil,j,,
+WorkflowRun,ro_crate_metadata,nil,j,,
 Institution,ror_json_ld,nil,j,,
 Person,mbox_sha1sum,RDF::Vocab::FOAF.mbox_sha1sum,l,,

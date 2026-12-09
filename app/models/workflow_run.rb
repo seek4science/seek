@@ -1,6 +1,10 @@
 # A record of one execution of a Workflow, registered by uploading a Workflow Run RO-Crate.
 # A run records something that has happened, so it has no versions and its crate can't be replaced.
 class WorkflowRun < ApplicationRecord
+  include Seek::Rdf::RdfGeneration
+
+  SCHEMA_ORG = 'https://schema.org/'.freeze
+
   acts_as_asset
 
   validates :projects, presence: true, projects: { self: true }
@@ -25,6 +29,11 @@ class WorkflowRun < ApplicationRecord
 
   def self.supports_extended_metadata?
     false
+  end
+
+  # A run has no Schema.org description: its RDF comes from its crate.
+  def self.rdf_from_ro_crate?
+    true
   end
 
   # The Workflow::Version (or Git::Version) of the workflow that was run.
@@ -64,12 +73,39 @@ class WorkflowRun < ApplicationRecord
     end
   end
 
+  # The crate's metadata as JSON-LD, for the run's RDF. Its relative ids are made unique to the run by resolving them
+  # against <run url>/crate/. It also says that the run is described by the crate, and which workflow, and version,
+  # was run, as the crate itself only refers to its own copy of the workflow.
+  def ro_crate_metadata
+    return unless content_blob
+
+    json = JSON.parse(crate_extractor.metadata_json)
+    json['@context'] = [json['@context'], { '@base' => "#{rdf_seek_id}/crate/" }].flatten.compact
+    json['@graph'] << rdf_link_entity
+    JSON.generate(json)
+  rescue Seek::WorkflowRunExtractor::Error, JSON::ParserError => e
+    Rails.logger.error("Unable to read the RO-Crate of #{self.class.name} #{id} for its RDF: #{e.message}")
+    nil
+  end
+
   # How long the run took, in seconds.
   def duration
     ended_at - started_at if started_at && ended_at
   end
 
   private
+
+  # The run's own statements, with full IRIs so they don't depend on the crate's context. The workflow is only named
+  # if it is public, as with the related items in the Schema.org descriptions.
+  def rdf_link_entity
+    entity = { '@id' => rdf_seek_id, "#{SCHEMA_ORG}subjectOf" => { '@id' => './' } }
+    if workflow&.can_view?(nil)
+      workflow_url = workflow.rdf_seek_id
+      entity["#{SCHEMA_ORG}instrument"] = [{ '@id' => workflow_url },
+                                           { '@id' => "#{workflow_url}?version=#{workflow_version}" }]
+    end
+    entity
+  end
 
   def default_workflow_version
     self.workflow_version ||= workflow&.latest_version&.version

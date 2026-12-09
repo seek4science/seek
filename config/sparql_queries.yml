@@ -143,6 +143,39 @@ schema_workflows_by_country:
     GROUP BY ?workflow ?name
     ORDER BY ?name
 
+schema_workflow_runs:
+  title: "List workflow runs"
+  description: "Find all runs of workflows, with the workflow and version that was run, the run's status, and when it started and ended"
+  query: |
+    PREFIX schema: <https://schema.org/>
+    PREFIX bioschemas: <https://bioschemas.org/terms/>
+    SELECT DISTINCT ?run ?name ?workflowName ?workflowVersion ?status ?startTime ?endTime
+    WHERE {
+      # a run is described by its Workflow Run RO-Crate, in which the run of the crate's main workflow is a CreateAction
+      ?run schema:subjectOf ?crate .
+      ?crate schema:mainEntity ?mainWorkflow ;
+             schema:mentions ?action .
+      ?action a schema:CreateAction ;
+              schema:instrument ?mainWorkflow .
+      OPTIONAL { ?crate schema:name ?name }
+      OPTIONAL {
+        ?run schema:instrument ?workflow .
+        ?workflow a bioschemas:ComputationalWorkflow ;
+                  schema:name ?workflowName .
+      }
+      OPTIONAL {
+        ?run schema:instrument ?workflowVersion .
+        FILTER(CONTAINS(STR(?workflowVersion), "?version="))
+      }
+      OPTIONAL {
+        ?action schema:actionStatus ?actionStatus .
+        BIND(REPLACE(STR(?actionStatus), "^https?://schema.org/", "") AS ?status)
+      }
+      OPTIONAL { ?action schema:startTime ?startTime }
+      OPTIONAL { ?action schema:endTime ?endTime }
+    }
+    ORDER BY DESC(?startTime)
+
 schema_ro_crates:
   title: "List all RO-Crates"
   description: "Find all RO-Crates, with the RO-Crate specification version and any profiles they conform to"

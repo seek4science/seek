@@ -120,6 +120,43 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
     assert_empty values_of(main_file, name, @private_graph)
   end
 
+  test 'send a workflow run to the store' do
+    workflow = FactoryBot.create(:public_workflow)
+    run = FactoryBot.create(:public_workflow_run, workflow: workflow)
+    crate = RDF::URI("#{run.rdf_seek_id}/crate/")
+    action = RDF::URI("#{run.rdf_seek_id}/crate/#run-1")
+    schema = RDF::Vocabulary.new('https://schema.org/')
+
+    @repository.send_rdf(run)
+    count = triple_count(run)
+    assert count.positive?
+    assert_equal count, count_in_graph(run, @private_graph)
+    assert_equal count, count_in_graph(run, @public_graph)
+    assert_equal [crate.to_s], values_of(run.rdf_resource, schema.subjectOf, @public_graph)
+    assert_equal [workflow.rdf_seek_id, "#{workflow.rdf_seek_id}?version=1"].sort,
+                 values_of(run.rdf_resource, schema.instrument, @public_graph).sort
+    assert_equal ['Run of Sort lines on input.txt'], values_of(crate, schema.name, @public_graph)
+    assert_equal ['http://schema.org/CompletedActionStatus'], values_of(action, schema.actionStatus, @public_graph)
+
+    @repository.remove_rdf(run)
+    assert_empty values_of(run.rdf_resource, schema.subjectOf, @private_graph)
+    assert_empty values_of(crate, schema.name, @private_graph)
+    assert_empty values_of(action, schema.actionStatus, @private_graph)
+  end
+
+  test 'a private workflow run is only sent to the private graph' do
+    run = FactoryBot.create(:private_workflow_run)
+    crate = RDF::URI("#{run.rdf_seek_id}/crate/")
+    name = RDF::URI('https://schema.org/name')
+
+    @repository.send_rdf(run)
+    assert_equal ['Run of Sort lines on input.txt'], values_of(crate, name, @private_graph)
+    assert_empty values_of(crate, name, @public_graph)
+
+    @repository.remove_rdf(run)
+    assert_empty values_of(crate, name, @private_graph)
+  end
+
   test 'remove public from store' do
     assert @project.can_view?(nil)
     @repository.send_rdf(@project)

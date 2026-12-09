@@ -60,6 +60,8 @@ class SparqlQueriesTest < ActionDispatch::IntegrationTest
     @workflow.operation_annotations = 'Clustering, Correlation'
     @workflow.discipline_annotations = 'Physics and Astronomy, Computer Science'
     disable_authorization_checks { @workflow.save! }
+    @workflow_run = FactoryBot.create(:workflow_run, workflow: @workflow, projects: [@project], contributor: @person,
+                                                     policy: FactoryBot.create(:public_policy))
 
     rdf_items.each { |item| @repository.send_rdf(item) if item.rdf_supported? }
   end
@@ -73,7 +75,8 @@ class SparqlQueriesTest < ActionDispatch::IntegrationTest
 
   def rdf_items
     [@investigation, @study, @assay, @data_file, @model, @sop,
-     @publication, @sample, @organism, @strain, @person, @project, @programme, @institution, @workflow].compact
+     @publication, @sample, @organism, @strain, @person, @project, @programme, @institution, @workflow,
+     @workflow_run].compact
   end
 
   # Dynamically generate a test for each query in sparql_queries.yml.

@@ -13,7 +13,10 @@ class WorkflowRunsController < ApplicationController
   include Seek::Publishing::PublishingCommon
 
   def show
-    respond_to(&:html)
+    respond_to do |format|
+      format.html
+      format.rdf { render template: 'rdf/show' }
+    end
   end
 
   def create

@@ -74,6 +74,17 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_select 'dd a[href=?]', workflow_path(workflow, version: 1), count: 0
   end
 
+  test 'show rdf' do
+    run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
+
+    get :show, params: { id: run, format: :rdf }
+
+    assert_response :success
+    graph = RDF::Graph.new { |g| RDF::Reader.for(:ttl).new(@response.body) { |r| g << r } }
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, RDF::URI('https://schema.org/instrument'),
+                                               @workflow.rdf_resource))
+  end
+
   test 'download the crate' do
     run = FactoryBot.create(:public_workflow_run)
 

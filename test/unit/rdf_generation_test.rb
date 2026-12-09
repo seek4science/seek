@@ -282,7 +282,7 @@ class RDFGenerationTest < ActiveSupport::TestCase
   end
 
   test 'ro-crate json-ld contexts are preloaded and not fetched' do
-    Seek::Rdf::JSONLdContexts::CONTEXTS.each do |url, filename|
+    Seek::Rdf::JSONLdContexts::CONTEXTS.select { |url, _| url.start_with?('https://w3id.org/ro/crate/') }.each do |url, filename|
       document = JSON.parse(File.read(File.join(Seek::Rdf::JSONLdContexts::DIRECTORY, filename)))
       assert_equal url, document['@id']
 
@@ -293,6 +293,70 @@ class RDFGenerationTest < ActiveSupport::TestCase
       assert_includes statements.map { |st| [st.predicate.to_s, st.object.to_s] },
                       [RDF.type.to_s, 'http://schema.org/Dataset']
     end
+  end
+
+  test 'workflow run crate json-ld context is preloaded and not fetched' do
+    # WebMock blocks any remote request, so this fails if the context would be fetched
+    json = { '@context' => ['https://w3id.org/ro/crate/1.1/context', 'https://w3id.org/ro/terms/workflow-run/context'],
+             '@id' => 'http://example.com/crate/image', '@type' => 'ContainerImage', 'tag' => 'latest' }
+    statements = RDF::Reader.for(:jsonld).new(json.to_json).statements.map { |st| [st.predicate.to_s, st.object.to_s] }
+    assert_includes statements, [RDF.type.to_s, 'https://w3id.org/ro/terms/workflow-run#ContainerImage']
+    assert_includes statements, ['https://w3id.org/ro/terms/workflow-run#tag', 'latest']
+  end
+
+  test 'workflow run rdf comes from its crate' do
+    workflow = FactoryBot.create(:public_workflow)
+    run = FactoryBot.create(:public_workflow_run, workflow: workflow)
+    assert run.rdf_supported?
+    refute run.schema_org_supported?
+
+    graph = parse_rdf(run.to_rdf)
+    schema = RDF::Vocabulary.new('https://schema.org/')
+    crate = RDF::URI("#{run.rdf_seek_id}/crate/")
+    action = RDF::URI("#{run.rdf_seek_id}/crate/#run-1")
+
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.subjectOf, crate))
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.instrument, workflow.rdf_resource))
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.instrument,
+                                               RDF::URI("#{workflow.rdf_seek_id}?version=1")))
+
+    assert graph.has_statement?(RDF::Statement(crate, RDF.type, schema.Dataset))
+    assert graph.has_statement?(RDF::Statement(crate, schema.name, RDF::Literal('Run of Sort lines on input.txt')))
+    assert graph.has_statement?(RDF::Statement(crate, schema.mentions, action))
+    assert graph.has_statement?(RDF::Statement(action, RDF.type, schema.CreateAction))
+    assert graph.has_statement?(RDF::Statement(action, schema.instrument,
+                                               RDF::URI("#{run.rdf_seek_id}/crate/packed.cwl")))
+    assert graph.has_statement?(RDF::Statement(action, schema.object, RDF::URI('https://example.com/data/input.txt')))
+    assert graph.has_statement?(RDF::Statement(action, schema.result, RDF::URI('https://example.com/data/output.txt')))
+    assert graph.has_statement?(RDF::Statement(action, schema.agent,
+                                               RDF::URI('https://orcid.org/0000-0002-1825-0097')))
+
+    terms = graph.statements.flat_map(&:to_triple).select(&:uri?).map(&:to_s)
+    assert_empty terms.select { |t| t.start_with?('http://schema.org/') }
+
+    # no Schema.org description of the run itself
+    assert_empty graph.query([run.rdf_resource, RDF.type, nil]).to_a
+    assert_empty graph.query([run.rdf_resource, schema.name, nil]).to_a
+  end
+
+  test "workflow run rdf doesn't name a workflow that isn't public" do
+    workflow = FactoryBot.create(:workflow, policy: FactoryBot.create(:private_policy))
+    run = FactoryBot.create(:public_workflow_run, workflow: workflow)
+
+    graph = parse_rdf(run.to_rdf)
+    schema = RDF::Vocabulary.new('https://schema.org/')
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.subjectOf, RDF::URI("#{run.rdf_seek_id}/crate/")))
+    assert_empty graph.query([run.rdf_resource, schema.instrument, nil]).to_a
+    refute(graph.statements.any? { |st| st.object.to_s.start_with?(workflow.rdf_seek_id) })
+  end
+
+  test "workflow run rdf is empty if its crate can't be read" do
+    run = FactoryBot.create(:public_workflow_run)
+    File.delete(run.content_blob.filepath)
+    run = WorkflowRun.find(run.id)
+
+    assert_nil run.ro_crate_metadata
+    assert_empty parse_rdf(run.to_rdf).statements.to_a
   end
 
   # ---------------------------------------------------------------------------
