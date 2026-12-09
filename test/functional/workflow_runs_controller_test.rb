@@ -1,0 +1,255 @@
+require 'test_helper'
+
+class WorkflowRunsControllerTest < ActionController::TestCase
+  include AuthenticatedTestHelper
+  include SharingFormTestHelper
+  include GeneralAuthorizationTestCases
+
+  def setup
+    @person = FactoryBot.create(:person)
+    @workflow = FactoryBot.create(:public_workflow, contributor: @person)
+  end
+
+  test 'index' do
+    public_run = FactoryBot.create(:public_workflow_run)
+    private_run = FactoryBot.create(:private_workflow_run)
+
+    get :index, params: { page: 'all' }
+
+    assert_response :success
+    assert_includes assigns(:workflow_runs), public_run
+    assert_not_includes assigns(:workflow_runs), private_run
+  end
+
+  test 'index of the runs of a workflow' do
+    run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
+    other_run = FactoryBot.create(:public_workflow_run)
+
+    get :index, params: { workflow_id: @workflow.id, page: 'all' }
+
+    assert_response :success
+    assert_includes assigns(:workflow_runs), run
+    assert_not_includes assigns(:workflow_runs), other_run
+  end
+
+  test 'show' do
+    run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select 'h1', text: /This Workflow Run/
+    assert_select 'dd a[href=?]', workflow_path(@workflow, version: 1), text: 'This Workflow (version 1)'
+    assert_select '#workflow-run-status .label-success', text: 'Completed'
+    assert_select '#workflow-run-agent a[href=?]', 'https://orcid.org/0000-0002-1825-0097', text: 'Josiah Carberry'
+    assert_select 'dd', text: '5 minutes and 30 seconds'
+    assert_select 'dd', text: 'Process Run Crate 0.5, Workflow Run Crate 0.5'
+
+    assert_select '#workflow-run-inputs tbody tr', count: 2
+    assert_select '#workflow-run-inputs a[href=?]', 'https://example.com/data/input.txt', text: 'input.txt'
+    assert_select '#workflow-run-inputs code', text: 'true'
+    assert_select '#workflow-run-outputs tbody tr', count: 1
+    assert_select '#workflow-run-outputs a[href=?]', 'https://example.com/data/output.txt', text: 'output.txt'
+  end
+
+  test 'show a failed run' do
+    run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:provenance_run_crate))
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select '#workflow-run-status .label-danger', text: 'Failed'
+    assert_select 'dd', text: 'Step reverse failed'
+    assert_select 'dd', text: /Provenance Run Crate 0.5/
+    assert_select '#workflow-run-outputs .none_text', text: 'None'
+  end
+
+  test "show doesn't link to a workflow that can't be seen" do
+    workflow = FactoryBot.create(:workflow, policy: FactoryBot.create(:private_policy))
+    run = FactoryBot.create(:public_workflow_run, workflow: workflow)
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select 'dd a[href=?]', workflow_path(workflow, version: 1), count: 0
+  end
+
+  test 'download the crate' do
+    run = FactoryBot.create(:public_workflow_run)
+
+    get :download, params: { id: run }
+
+    assert_response :success
+    assert_equal 'application/zip', @response.header['Content-Type']
+    assert_equal File.binread(Rails.root.join('test/fixtures/files/workflow_runs/workflow-run.crate.zip')),
+                 @response.body
+  end
+
+  test 'new' do
+    login_as(@person)
+
+    get :new
+
+    assert_response :success
+    assert_select 'select#workflow_run_workflow_id option[value=?]', @workflow.id.to_s
+    assert_select 'select#workflow_run_workflow_version', count: 0
+  end
+
+  test 'new for a workflow shows its versions' do
+    login_as(@person)
+    disable_authorization_checks { @workflow.save_as_new_version('new version') }
+
+    get :new, params: { workflow_run: { workflow_id: @workflow.id } }
+
+    assert_response :success
+    assert_select 'select#workflow_run_workflow_id option[selected][value=?]', @workflow.id.to_s
+    assert_select 'select#workflow_run_workflow_version' do
+      assert_select 'option', count: 2
+      assert_select 'option[selected][value=?]', '2', text: 'Version 2 (latest)'
+    end
+  end
+
+  test 'new needs a login' do
+    get :new
+
+    assert_redirected_to workflow_runs_path
+  end
+
+  test 'create' do
+    login_as(@person)
+    disable_authorization_checks { @workflow.save_as_new_version('new version') }
+
+    assert_difference('WorkflowRun.count', 1) do
+      assert_difference('ContentBlob.count', 1) do
+        post :create, params: { workflow_run: { workflow_id: @workflow.id, workflow_version: 1,
+                                                project_ids: [@person.projects.first.id] },
+                                content_blobs: [crate_upload], policy_attributes: valid_sharing }
+      end
+    end
+
+    run = assigns(:workflow_run)
+    assert_redirected_to workflow_run_path(run)
+    assert_equal @workflow, run.workflow
+    assert_equal 1, run.workflow_version
+    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'CompletedActionStatus', run.action_status
+    assert_equal @person, run.contributor
+    assert_equal 'workflow-run.crate.zip', run.content_blob.original_filename
+    assert run.content_blob.file_exists?
+    assert_includes @workflow.reload.workflow_runs, run
+  end
+
+  test 'create with a title' do
+    login_as(@person)
+
+    post :create, params: { workflow_run: { workflow_id: @workflow.id, title: 'My run',
+                                            project_ids: [@person.projects.first.id] },
+                            content_blobs: [crate_upload], policy_attributes: valid_sharing }
+
+    run = assigns(:workflow_run)
+    assert_redirected_to workflow_run_path(run)
+    assert_equal 'My run', run.title
+    assert_equal @workflow.version, run.workflow_version
+  end
+
+  test "create rejects a crate that doesn't describe a run" do
+    login_as(@person)
+
+    assert_no_difference('WorkflowRun.count') do
+      post :create, params: { workflow_run: { workflow_id: @workflow.id, project_ids: [@person.projects.first.id] },
+                              content_blobs: [crate_upload('no-action.crate.zip')], policy_attributes: valid_sharing }
+    end
+
+    assert_response :success
+    assert_select '#error_explanation', text: /it has no CreateAction/
+  end
+
+  test 'create needs a file' do
+    login_as(@person)
+
+    assert_no_difference('WorkflowRun.count') do
+      post :create, params: { workflow_run: { workflow_id: @workflow.id, project_ids: [@person.projects.first.id] },
+                              content_blobs: [{ data: '' }], policy_attributes: valid_sharing }
+    end
+
+    assert_response :success
+    assert_equal 'Please select a file to upload or provide a URL to the data.', flash[:error]
+  end
+
+  test "can't create a run of a workflow that can't be seen" do
+    login_as(@person)
+    workflow = FactoryBot.create(:workflow, policy: FactoryBot.create(:private_policy))
+
+    assert_no_difference('WorkflowRun.count') do
+      post :create, params: { workflow_run: { workflow_id: workflow.id, project_ids: [@person.projects.first.id] },
+                              content_blobs: [crate_upload], policy_attributes: valid_sharing }
+    end
+
+    assert_response :success
+    assert_match(/not authorized to view the Workflow/, flash[:error])
+  end
+
+  test 'edit' do
+    run = FactoryBot.create(:workflow_run, contributor: @person)
+    login_as(@person)
+
+    get :edit, params: { id: run }
+
+    assert_response :success
+  end
+
+  test 'update changes only the metadata' do
+    run = FactoryBot.create(:workflow_run, contributor: @person, workflow: @workflow)
+    other_workflow = FactoryBot.create(:public_workflow)
+    login_as(@person)
+
+    patch :update, params: { id: run, workflow_run: { title: 'New title', workflow_id: other_workflow.id,
+                                                      workflow_version: 2 } }
+
+    assert_redirected_to workflow_run_path(run)
+    run.reload
+    assert_equal 'New title', run.title
+    assert_equal @workflow, run.workflow
+    assert_equal 1, run.workflow_version
+  end
+
+  test 'manage' do
+    run = FactoryBot.create(:workflow_run, contributor: @person)
+    login_as(@person)
+
+    get :manage, params: { id: run }
+
+    assert_response :success
+  end
+
+  test 'destroy' do
+    run = FactoryBot.create(:workflow_run, contributor: @person)
+    login_as(@person)
+
+    assert_difference('WorkflowRun.count', -1) do
+      delete :destroy, params: { id: run }
+    end
+
+    assert_redirected_to workflow_runs_path
+  end
+
+  test 'disabled' do
+    run = FactoryBot.create(:public_workflow_run)
+
+    with_config_value(:workflow_runs_enabled, false) do
+      get :show, params: { id: run }
+      assert_redirected_to :root
+    end
+
+    with_config_value(:workflows_enabled, false) do
+      get :index
+      assert_redirected_to :root
+    end
+  end
+
+  private
+
+  def crate_upload(name = 'workflow-run.crate.zip')
+    { data: fixture_file_upload("workflow_runs/#{name}", 'application/zip'), data_url: '' }
+  end
+end

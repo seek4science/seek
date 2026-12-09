@@ -1,0 +1,28 @@
+<% workflow = workflow_run.workflow if workflow_run.workflow&.can_view? %>
+<%= panel(t('workflow'), id: 'workflow-run-workflow') do %>
+  <div class="form-group">
+    <label class="required">The <%= t('workflow').downcase %> that was run</label>
+    <%= select_tag 'workflow_run[workflow_id]',
+                   options_from_collection_for_select(workflow_run_viewable_workflows, :id, :title, workflow&.id),
+                   include_blank: workflow.nil?, class: 'form-control', id: 'workflow_run_workflow_id',
+                   data: { url: new_workflow_run_path } %>
+  </div>
+  <% if workflow %>
+    <div class="form-group">
+      <label class="required">Version</label>
+      <%= select_tag 'workflow_run[workflow_version]',
+                     workflow_run_version_options(workflow, workflow_run.workflow_version),
+                     class: 'form-control', id: 'workflow_run_workflow_version' %>
+    </div>
+  <% end %>
+<% end %>
+
+<script>
+  $j(document).ready(function () {
+    // Choosing another workflow reloads the form, to show that workflow's versions.
+    $j('#workflow_run_workflow_id').on('change', function () {
+      var select = $j(this);
+      window.location = select.data('url') + '?' + $j.param({ 'workflow_run[workflow_id]': select.val() });
+    });
+  });
+</script>

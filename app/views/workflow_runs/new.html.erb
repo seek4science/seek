@@ -1,0 +1,37 @@
+<h1>Register a <%= t('workflow_run') %></h1>
+
+<%= index_and_new_help_icon controller_name %>
+
+<%= form_tag({ action: :create }, multipart: true) do -%>
+  <div class="asset_form">
+    <%= error_messages_for :workflow_run -%>
+
+    <%= render partial: 'workflow_runs/workflow_selection', locals: { workflow_run: @workflow_run } %>
+
+    <%= render partial: 'assets/upload_box',
+               locals: { resource: @workflow_run, hide_remote: true, title: 'Workflow Run RO-Crate',
+                         extra_content: content_tag(:p, "Upload the Workflow Run RO-Crate (a zip file) that describes the run. Its contents are published with the #{t('workflow_run').downcase}, so check it doesn't hold anything you don't want to share, such as local file paths.", class: 'help-block') } -%>
+
+    <div class="form-group">
+      <label>Title</label>
+      <%= text_field_tag 'workflow_run[title]', params.dig(:workflow_run, :title), class: 'form-control' -%>
+      <p class="help-block">If left blank, the title is taken from the RO-Crate.</p>
+    </div>
+
+    <div class="form-group">
+      <label>Description</label>
+      <%= text_area_tag 'workflow_run[description]', params.dig(:workflow_run, :description), class: 'form-control rich-text-edit' -%>
+      <p class="help-block">If left blank, the description is taken from the RO-Crate.</p>
+    </div>
+
+    <%= render partial: 'projects/project_selector', locals: { resource: @workflow_run } %>
+
+    <%= render partial: 'assets/license_selector', locals: { resource: @workflow_run } %>
+
+    <%= render partial: 'assets/discussion_links_form', locals: { resource: @workflow_run } -%>
+
+    <%= fields_for(@workflow_run) { |f| render partial: 'assets/asset_form_bottom', locals: { show_publications: false, f: f } } -%>
+
+    <%= form_submit_buttons(@workflow_run) %>
+  </div>
+<% end -%>

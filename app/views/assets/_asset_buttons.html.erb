@@ -1,6 +1,7 @@
 <% asset ||= item %>
 <% human_name = text_for_resource(asset) %>
-<% display_asset = version ? asset.find_version(version) : nil %>
+<%# an asset without versions, such as a WorkflowRun, is displayed and downloaded as itself %>
+<% display_asset = version ? asset.find_version(version) : (asset.is_downloadable? && !asset.versioned? ? asset : nil) %>
 <% explorable_spreadsheet = asset.supports_spreadsheet_explore? %>
 
 <% show_explore_btn = display_asset && explorable_spreadsheet && display_asset.supported_spreadsheet_format? %>

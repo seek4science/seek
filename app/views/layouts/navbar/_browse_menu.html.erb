@@ -26,6 +26,7 @@
         [t('model').pluralize, models_path, Seek::Config.models_enabled],
         [t('sop').pluralize, sops_path, Seek::Config.sops_enabled],
         [t('workflow').pluralize, workflows_path, Seek::Config.workflows_enabled],
+        [t('workflow_run').pluralize, workflow_runs_path, WorkflowRun.feature_enabled?],
         [t('publication').pluralize, publications_path, Seek::Config.publications_enabled],
         [t('document').pluralize, documents_path, Seek::Config.documents_enabled],
         [t('file_template').pluralize, file_templates_path, Seek::Config.file_templates_enabled],

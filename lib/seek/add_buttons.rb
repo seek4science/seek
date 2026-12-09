@@ -48,7 +48,8 @@ module Seek
       'DataFile' => [[Assay, 'assay[data_files_attributes[][asset_id]]'],
                      [Event, 'event[data_file_ids][]']],
       'Workflow' => [[Document, 'document[workflow_ids][]'],
-                     [Presentation, 'presentation[workflow_ids][]']]
+                     [Presentation, 'presentation[workflow_ids][]'],
+                     [WorkflowRun, 'workflow_run[workflow_id]']]
     }.freeze
 
     def self.add_dropdown_for(item)

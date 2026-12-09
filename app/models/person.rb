@@ -64,7 +64,8 @@ class Person < ApplicationRecord
   has_many :assets_creators, dependent: :destroy, foreign_key: 'creator_id'
 
   RELATED_RESOURCE_TYPES = %w[DataFile Sop Model Document ObservationUnit Publication Presentation SampleType Sample Event
-                              Investigation Study Assay Strain Workflow Collection FileTemplate Placeholder Template].freeze
+                              Investigation Study Assay Strain Workflow WorkflowRun Collection FileTemplate Placeholder
+                              Template].freeze
 
   RELATED_RESOURCE_TYPES.each do |type|
     plural = type.tableize

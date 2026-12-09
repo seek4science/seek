@@ -153,6 +153,8 @@ module Seek
         io = @source.is_a?(ContentBlob) ? @source.data_io_object : @source
         raise Error, 'The RO-Crate file is missing.' unless io
 
+        io = io.tempfile if io.respond_to?(:tempfile) # an uploaded file
+
         io.rewind if io.respond_to?(:rewind)
         Zip::File.open_buffer(io, &)
       end

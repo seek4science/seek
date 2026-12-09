@@ -322,7 +322,7 @@ SEEK::Application.routes.draw do
     end
     resources :projects, :programmes, :institutions, :assays, :studies, :investigations, :models, :sops, :workflows,
               :data_files, :observation_units, :presentations, :publications, :documents, :events, :sample_types, :samples, :specimens,
-              :strains, :file_templates, :placeholders, :collections, :templates, only: [:index]
+              :strains, :file_templates, :placeholders, :collections, :templates, :workflow_runs, only: [:index]
   end
 
   resources :projects, concerns: [:has_avatar] do
@@ -365,7 +365,7 @@ SEEK::Application.routes.draw do
       get :default_data
     end
     resources :programmes, :people, :institutions, :assays, :studies, :investigations, :models, :sops, :workflows, :data_files, :observation_units, :presentations,
-              :publications, :events, :sample_types, :samples, :specimens, :strains, :search, :organisms, :human_diseases, :documents, :file_templates, :placeholders, :collections, :templates, only: [:index]
+              :publications, :events, :sample_types, :samples, :specimens, :strains, :search, :organisms, :human_diseases, :documents, :file_templates, :placeholders, :collections, :templates, :workflow_runs, only: [:index]
 
     resources :openbis_endpoints do
       collection do
@@ -589,11 +589,12 @@ SEEK::Application.routes.draw do
       patch :update_paths
       post :run
     end
-    resources :people, :programmes, :projects, :investigations, :assays, :samples, :studies, :publications, :events, :sops, :collections, :presentations, :documents, :data_files, only: [:index]
+    resources :people, :programmes, :projects, :investigations, :assays, :samples, :studies, :publications, :events, :sops, :collections, :presentations, :documents, :data_files, :workflow_runs, only: [:index]
   end
 
   resources :workflow_runs, concerns: [:has_content_blobs, :publishable, :asset] do
-    resources :people, :programmes, :projects, :workflows, :collections, only: [:index]
+    resources :people, :programmes, :projects, :investigations, :studies, :assays, :publications, :workflows,
+              :collections, only: [:index]
   end
 
   resources :workflow_classes, except: [:show], concerns: [:has_avatar]
@@ -637,7 +638,7 @@ SEEK::Application.routes.draw do
       get :storage_report
     end
     resources :people, :projects, :institutions, :investigations, :studies, :assays, :observation_units, :samples,
-              :data_files, :models, :sops, :workflows, :presentations, :documents, :events, :publications, :organisms, :human_diseases, :collections, only: [:index]
+              :data_files, :models, :sops, :workflows, :presentations, :documents, :events, :publications, :organisms, :human_diseases, :collections, :workflow_runs, only: [:index]
     concerns :has_dashboard, controller: :programme_stats
   end
 

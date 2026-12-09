@@ -1,0 +1,77 @@
+<% details = workflow_run.run_details %>
+
+<%= panel('Run') do %>
+  <dl class="dl-horizontal">
+    <dt><%= t('workflow') %></dt>
+    <dd><%= workflow_run_workflow_link(workflow_run) %></dd>
+
+    <dt>Status</dt>
+    <dd id="workflow-run-status"><%= workflow_run_status_badge(workflow_run.action_status) %></dd>
+
+    <% if details[:error_message].present? %>
+      <dt>Error</dt>
+      <dd><%= details[:error_message] %></dd>
+    <% end %>
+
+    <dt>Started</dt>
+    <dd><%= workflow_run.started_at ? date_as_string(workflow_run.started_at, true) : content_tag(:span, 'Unknown', class: 'none_text') %></dd>
+
+    <dt>Ended</dt>
+    <dd><%= workflow_run.ended_at ? date_as_string(workflow_run.ended_at, true) : content_tag(:span, 'Unknown', class: 'none_text') %></dd>
+
+    <dt>Duration</dt>
+    <dd><%= workflow_run_duration(workflow_run) %></dd>
+
+    <% if details[:agent] %>
+      <dt>Run by</dt>
+      <dd id="workflow-run-agent">
+        <% agent = details[:agent] %>
+        <% if agent[:id].to_s.match?(%r{\Ahttps?://}) %>
+          <%= link_to(agent[:name].presence || agent[:id], agent[:id], target: '_blank', rel: 'noopener') %>
+        <% else %>
+          <%= agent[:name].presence || agent[:id] %>
+        <% end %>
+      </dd>
+    <% end %>
+
+    <% if details[:step_count].to_i.positive? %>
+      <dt>Steps</dt>
+      <dd><%= details[:step_count] %></dd>
+    <% end %>
+
+    <% profiles = workflow_run_crate_profiles(details[:conforms_to]) %>
+    <% if profiles.any? %>
+      <dt>Conforms to</dt>
+      <dd><%= profiles.join(', ') %></dd>
+    <% end %>
+  </dl>
+<% end %>
+
+<% { 'Inputs' => details[:inputs], 'Outputs' => details[:outputs] }.each do |heading, items| %>
+  <%= panel(heading, id: "workflow-run-#{heading.downcase}") do %>
+    <% if items.blank? %>
+      <span class="none_text">None</span>
+    <% else %>
+      <table class="table table-condensed">
+        <thead>
+          <tr>
+            <th>Parameter</th>
+            <th>Value</th>
+            <th>Type</th>
+            <th>Size</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% items.each do |item| %>
+            <tr>
+              <td><%= item[:parameter] %></td>
+              <td><%= workflow_run_parameter_value(item) %></td>
+              <td><%= [item[:type], item[:encoding_format]].compact_blank.join(', ') %></td>
+              <td><%= number_to_human_size(item[:content_size]) if item[:content_size].is_a?(Numeric) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+  <% end %>
+<% end %>

@@ -28,6 +28,7 @@
           [t('model'), new_model_path, Seek::Config.models_enabled],
           [t('sop'), new_sop_path, Seek::Config.sops_enabled],
           [t('workflow'), new_workflow_path, Seek::Config.workflows_enabled],
+          [t('workflow_run'), new_workflow_run_path, WorkflowRun.feature_enabled?],
           [t('publication'), new_publication_path, Seek::Config.publications_enabled],
           [t('document'), new_document_path, Seek::Config.documents_enabled],
           [t('file_template'), new_file_template_path, Seek::Config.file_templates_enabled],

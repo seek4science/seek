@@ -43,6 +43,32 @@ class WorkflowRun < ApplicationRecord
     @crate_extractor ||= Seek::WorkflowRunExtractor.new(content_blob)
   end
 
+  # The details of the run shown on its page, read from the crate. A run's crate never changes, so they are cached
+  # for as long as it exists.
+  def run_details
+    return {} unless content_blob
+
+    Rails.cache.fetch("workflow_run_details/#{content_blob.uuid}") do
+      extractor = crate_extractor
+      next {} unless extractor.valid?
+
+      {
+        agent: extractor.agent,
+        instrument: extractor.instrument,
+        inputs: extractor.inputs,
+        outputs: extractor.outputs,
+        error_message: extractor.error_message,
+        step_count: extractor.step_actions.length,
+        conforms_to: extractor.conforms_to
+      }
+    end
+  end
+
+  # How long the run took, in seconds.
+  def duration
+    ended_at - started_at if started_at && ended_at
+  end
+
   private
 
   def default_workflow_version

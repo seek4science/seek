@@ -1,0 +1,18 @@
+<%= list_item_description resource.description %>
+
+<div class="row">
+  <div class="col-sm-6">
+    <%= render partial: 'assets/resource_list_item_contributor_and_creators', object: resource %>
+  </div>
+  <div class="col-sm-6 hidden-xs">
+    <p class="list_item_attribute">
+      <b><%= t('workflow') %>:</b> <%= workflow_run_workflow_link(resource) %>
+    </p>
+    <p class="list_item_attribute">
+      <b>Status:</b> <%= workflow_run_status_badge(resource.action_status) %>
+      <% if resource.started_at %>
+        <span class="subtle">started <%= date_as_string(resource.started_at, true) %></span>
+      <% end %>
+    </p>
+  </div>
+</div>

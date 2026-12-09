@@ -2230,4 +2230,36 @@ class WorkflowsControllerTest < ActionController::TestCase
       assert_includes JSON.parse(response.body)['detail'], 'resolve to locations outside'
     end
   end
+
+  test 'show has a button to register a run' do
+    person = FactoryBot.create(:person)
+    workflow = FactoryBot.create(:workflow, contributor: person)
+    login_as(person)
+
+    get :show, params: { id: workflow }
+
+    assert_response :success
+    assert_select '#item-admin-menu a[href=?]',
+                  new_workflow_run_path('workflow_run[workflow_id]' => workflow.id), text: /Workflow run/
+
+    with_config_value(:workflow_runs_enabled, false) do
+      get :show, params: { id: workflow }
+
+      assert_response :success
+      assert_select '#item-admin-menu a[href=?]',
+                    new_workflow_run_path('workflow_run[workflow_id]' => workflow.id), count: 0
+    end
+  end
+
+  test 'show lists the runs of a workflow' do
+    workflow = FactoryBot.create(:public_workflow)
+    run = FactoryBot.create(:public_workflow_run, workflow: workflow, title: 'A public run')
+    private_run = FactoryBot.create(:private_workflow_run, workflow: workflow, title: 'A private run')
+
+    get :show, params: { id: workflow }
+
+    assert_response :success
+    assert_select '#related-items a[href=?]', workflow_run_path(run), text: 'A public run'
+    assert_select '#related-items a[href=?]', workflow_run_path(private_run), count: 0
+  end
 end
