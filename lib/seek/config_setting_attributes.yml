@@ -219,6 +219,7 @@ publications_enabled:
 samples_enabled:
 sops_enabled:
 workflows_enabled:
+workflow_runs_enabled:
 collections_enabled:
 file_templates_enabled:
 placeholders_enabled:

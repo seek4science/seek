@@ -2,7 +2,7 @@ module Seek
   module EnabledFeaturesFilter
     FEATURES = %i[assays biosamples documentation events models
                   nels openbis organisms human_diseases programmes publications samples
-                  studies investigations documents workflows collections observed_variables 
+                  studies investigations documents workflows workflow_runs collections observed_variables 
 									observed_variable_sets project_single_page isa_json_compliance
                   data_files sops presentations file_templates placeholders observation_units
                   fair_data_station].freeze

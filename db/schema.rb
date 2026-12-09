@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_02_110000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_09_120000) do
   create_table "activity_logs", id: :integer, force: :cascade do |t|
     t.string "action"
     t.string "format"
@@ -1625,6 +1625,13 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_02_110000) do
     t.index ["template_id"], name: "index_projects_templates_on_template_id"
   end
 
+  create_table "projects_workflow_runs", id: false, force: :cascade do |t|
+    t.bigint "workflow_run_id"
+    t.bigint "project_id"
+    t.index ["project_id"], name: "index_projects_workflow_runs_on_project_id"
+    t.index ["workflow_run_id", "project_id"], name: "index_projects_workflow_runs_on_workflow_run_id_and_project_id"
+  end
+
   create_table "projects_workflow_versions", id: false, force: :cascade do |t|
     t.integer "project_id"
     t.integer "version_id"
@@ -2493,6 +2500,42 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_02_110000) do
     t.integer "workflow_data_file_relationship_id"
     t.index ["data_file_id", "workflow_id"], name: "index_data_files_workflows_on_data_file_workflow"
     t.index ["workflow_id", "data_file_id"], name: "index_data_files_workflows_on_workflow_data_file"
+  end
+
+  create_table "workflow_run_auth_lookup", force: :cascade do |t|
+    t.bigint "user_id"
+    t.bigint "asset_id"
+    t.boolean "can_view", default: false
+    t.boolean "can_manage", default: false
+    t.boolean "can_edit", default: false
+    t.boolean "can_download", default: false
+    t.boolean "can_delete", default: false
+    t.index ["user_id", "asset_id", "can_view"], name: "index_workflow_run_user_id_asset_id_can_view"
+    t.index ["user_id", "can_view"], name: "index_workflow_run_auth_lookup_on_user_id_and_can_view"
+  end
+
+  create_table "workflow_runs", force: :cascade do |t|
+    t.text "title"
+    t.text "description"
+    t.bigint "contributor_id"
+    t.string "first_letter", limit: 1
+    t.string "uuid"
+    t.bigint "policy_id"
+    t.string "doi"
+    t.string "license"
+    t.text "other_creators"
+    t.string "deleted_contributor"
+    t.string "external_identifier", limit: 2048
+    t.bigint "workflow_id"
+    t.integer "workflow_version"
+    t.datetime "started_at"
+    t.datetime "ended_at"
+    t.string "action_status"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["contributor_id"], name: "index_workflow_runs_on_contributor_id"
+    t.index ["policy_id"], name: "index_workflow_runs_on_policy_id"
+    t.index ["workflow_id"], name: "index_workflow_runs_on_workflow_id"
   end
 
   create_table "workflow_versions", id: :integer, force: :cascade do |t|

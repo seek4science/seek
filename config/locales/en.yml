@@ -37,6 +37,7 @@ en:
   model: &model "Model"
   sop: &sop "SOP"
   workflow: &workflow "Workflow"
+  workflow_run: &workflow_run "Workflow run"
   workflow_class: "Workflow Type"
   tool: "Tool"
   workflows:
@@ -187,6 +188,7 @@ en:
     model: *model
     sop: *sop
     workflow: *workflow
+    workflow_run: *workflow_run
     publication: *publication
     document: *document
     file_template: *file_template
@@ -211,6 +213,7 @@ en:
     models: 'Models'
     sops: 'Sops'
     workflows: 'Workflows'
+    workflow_runs: 'Workflow runs'
     publications: 'Publications'
     documents: 'Documents'
     file_templates: 'Files templates'
@@ -245,6 +248,7 @@ en:
       model: *model
       sop: *sop
       workflow: *workflow
+      workflow_run: *workflow_run
       publication: *publication
       document: *document
       file_template: *file_template
@@ -336,6 +340,7 @@ you can choose to have a %{project} linked to a site managed %{programme} instea
     data_file: "Data files can be any file containing data in any format. A Data file must be associated with one or more Projects."
     publication: "Existing publications can be registered in SEEK. A Publication must be associated with one or more Projects."
     workflow: "A Computational Workflow describes the complex multi-step methods that lead to new outputs. A Workflow must be associated with one or more Projects."
+    workflow_run: "A Workflow run records one execution of a Workflow, registered by uploading a Workflow Run RO-Crate. A Workflow run must be associated with one or more Projects."
     document: "A Document contains information related to Projects. A Document must be associated with one or more Projects."
     collection: "A Collection is a group of items registered in SEEK. A Collection must be associated with one or more Projects."
     presentation: "Presentations associated with one or more Projects can be registered in SEEK."

@@ -592,6 +592,10 @@ SEEK::Application.routes.draw do
     resources :people, :programmes, :projects, :investigations, :assays, :samples, :studies, :publications, :events, :sops, :collections, :presentations, :documents, :data_files, only: [:index]
   end
 
+  resources :workflow_runs, concerns: [:has_content_blobs, :publishable, :asset] do
+    resources :people, :programmes, :projects, :workflows, :collections, only: [:index]
+  end
+
   resources :workflow_classes, except: [:show], concerns: [:has_avatar]
 
   resources :file_templates, concerns: [:has_content_blobs, :has_versions, :has_doi, :publishable, :asset, :explorable_spreadsheet] do

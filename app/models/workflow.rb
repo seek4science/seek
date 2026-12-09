@@ -26,6 +26,7 @@ class Workflow < ApplicationRecord
   has_and_belongs_to_many :documents
 
   has_many :workflow_data_files, dependent: :destroy, autosave: true
+  has_many :workflow_runs, inverse_of: :workflow
   has_many :data_files, ->{ distinct }, through: :workflow_data_files
 
   accepts_nested_attributes_for :workflow_data_files
@@ -217,6 +218,11 @@ class Workflow < ApplicationRecord
   # def to_schema_ld
   #   { }
   # end
+
+  # A workflow can't be deleted while runs of it are registered.
+  def state_allows_delete?(*args)
+    workflow_runs.empty? && super
+  end
 
   def defines_own_avatar?
     workflow_class ? workflow_class.defines_own_avatar? : super

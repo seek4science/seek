@@ -9,7 +9,7 @@ class UtilTest < ActiveSupport::TestCase
 
   test 'creatable types' do
     expected = [Collection, DataFile, Document, FileTemplate, Model, ObservationUnit, Placeholder, Presentation, 
-Publication, Sample, Sop, Assay, Investigation, Study, Event, SampleType, Strain, Workflow, Template]
+Publication, Sample, Sop, Assay, Investigation, Study, Event, SampleType, Strain, Workflow, WorkflowRun, Template]
 
     types = with_config_value :isa_json_compliance_enabled, true do
       Seek::Util.user_creatable_types
@@ -24,7 +24,7 @@ Publication, Sample, Sop, Assay, Investigation, Study, Event, SampleType, Strain
 
   test 'authorized types' do
 
-    expected = [Assay, Collection, DataFile, Document, Event, FileTemplate, Investigation, Model, ObservationUnit, Placeholder, Presentation, Publication, Sample, Sop, Strain, Study, Workflow, Template, SampleType].map(&:name).sort
+    expected = [Assay, Collection, DataFile, Document, Event, FileTemplate, Investigation, Model, ObservationUnit, Placeholder, Presentation, Publication, Sample, Sop, Strain, Study, Workflow, WorkflowRun, Template, SampleType].map(&:name).sort
     actual = with_config_value :isa_json_compliance_enabled, true do
       Seek::Util.authorized_types.map(&:name).sort
     end
@@ -41,7 +41,7 @@ Publication, Sample, Sop, Assay, Investigation, Study, Event, SampleType, Strain
 
   test 'searchable types' do
     expected = [Assay, Collection, DataFile, Document, Event, FileTemplate, HumanDisease, Institution, Investigation, ISATag,
-Model, ObservationUnit, Organism, Person, Placeholder, Presentation, Programme, Project, Publication, Sample, SampleType, Sop, Strain, Study, Workflow, Template]
+Model, ObservationUnit, Organism, Person, Placeholder, Presentation, Programme, Project, Publication, Sample, SampleType, Sop, Strain, Study, Workflow, WorkflowRun, Template]
 
     types = with_config_value :isa_json_compliance_enabled, true do
       Seek::Util.searchable_types

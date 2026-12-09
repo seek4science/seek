@@ -124,6 +124,9 @@
                              'Workflows enabled', 'Whether the Workflow framework is enabled.',
                              onchange: toggle_appear_javascript('workflow_cwl_Settings')) %>
   <div id="workflow_cwl_Settings" class="additional_settings" style="<%= show_or_hide_block Seek::Config.workflows_enabled -%>">
+    <%= admin_checkbox_setting(:workflow_runs_enabled, 1, Seek::Config.workflow_runs_enabled,
+                               "#{t('workflow_run').pluralize} enabled",
+                               "Whether users can register runs of workflows, by uploading a Workflow Run RO-Crate.") %>
     <%= admin_checkbox_setting(:ga4gh_trs_api_enabled, 1, Seek::Config.ga4gh_trs_api_enabled,
                                "GA4GH TRS API enabled", "Enable GA4GH Tool Registry Service API endpoints for accessing workflows.") %>
     <%= admin_checkbox_setting(:regenerate_workflow_ro_crates, 1, Seek::Config.regenerate_workflow_ro_crates,
