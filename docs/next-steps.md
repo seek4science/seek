@@ -8,7 +8,8 @@ merged into it on the `schema-kg-merge-seek-1.19` branch (`6a9f086165`). This do
 3. How SEEK could produce the JERM RDF, the Schema.org/RO-Crate RDF, or both, chosen through the CSV
    mappings file.
 
-For the background and the problems found so far, see [`schema-kg-work.md`](schema-kg-work.md).
+For the background and the problems found so far, see [`schema-kg-work.md`](schema-kg-work.md). For the plan to
+register workflow runs from Workflow Run RO-Crates, see [`workflow-runs.md`](workflow-runs.md).
 
 ## 1. Fixes for `seek-1.19`
 

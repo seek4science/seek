@@ -1,0 +1,377 @@
+# Plan: registering workflow runs
+
+Branch: `wrroc-mc-hack`, from `schema-knowledge-graph-messing` at `8360b8b105`. Written on 2026-12-09.
+
+## 1. Summary
+
+A **WorkflowRun** is a new resource that records one execution of a Workflow. It is registered by uploading a
+[Workflow Run RO-Crate](https://www.researchobject.org/workflow-run-crate/) (WRROC), and linked to an existing
+Workflow and one of its versions. The crate's metadata goes into the knowledge graph, in the same way a workflow's
+RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_crate_metadata,nil,j` row in
+`lib/seek/rdf/rdf_mappings.csv`). For background on that work, see [`schema-kg-work.md`](schema-kg-work.md).
+
+### Decisions
+
+- **A full asset without versions.** It uses `acts_as_asset`, so it has projects, a sharing policy, creators and a
+  content blob holding the crate. A run records something that happened, so it is immutable and has no explicit
+  versions. `Collection` and `Placeholder` are existing assets without versions.
+- **Linked to a workflow and a version.** The user chooses the workflow version, which defaults to the latest.
+- **Included in the first iteration:**
+  - the web upload form and show page, with the run's details read from the crate;
+  - the JSON API, for create and show;
+  - Solr search and filters;
+  - RDF from the crate's metadata.
+- **No Schema.org description for now.** The run has no Bioschemas decorator and isn't added to
+  `Seek::BioSchema::Serializer::SUPPORTED_TYPES`.
+
+### Out of scope for now
+
+- A Schema.org description of the run, and showing runs in the workflow's own JSON-LD.
+- Versions of a run.
+- Strict validation against the WRROC profiles. The `conformsTo` profile is recorded, not required.
+- Matching the crate's workflow to a SEEK workflow automatically.
+- Linking a run's inputs and outputs to DataFiles.
+- Links to assays (ISA), and DOIs.
+
+## 2. Data model
+
+### Migration
+
+- **`workflow_runs`:**
+  - the usual asset columns, as on `documents` in `db/schema.rb`: `title`, `description`, `contributor_id`,
+    `policy_id`, `uuid`, `first_letter`, `license`, `other_creators`, `deleted_contributor`, `doi` and timestamps;
+  - `workflow_id` and `workflow_version` (an integer, the version number);
+  - `started_at`, `ended_at` and `action_status`, copied from the crate when the run is created, for listings and
+    filters;
+  - indexes on `contributor_id`, `policy_id` and `workflow_id`.
+- **`projects_workflow_runs`.**
+- **`workflow_run_auth_lookup`**, with the same shape as `document_auth_lookup`.
+
+No `workflow_run_versions` table is needed.
+
+### Model, `app/models/workflow_run.rb`
+
+```ruby
+class WorkflowRun < ApplicationRecord
+  acts_as_asset
+  include Seek::Rdf::RdfGeneration
+
+  has_one :content_blob, as: :asset, dependent: :destroy
+  belongs_to :workflow
+
+  validates :workflow, presence: true
+  validate :workflow_version_exists
+  validate :crate_is_a_run_crate, on: :create
+
+  has_filter :workflow, :action_status
+end
+```
+
+- **`workflow_version_object`** returns the `Workflow::Version` for `workflow_version`, and the validation checks
+  that it exists.
+- **Viewing the workflow:** registering a run needs the user to be able to view the workflow version. A private
+  workflow's runs are not otherwise restricted. Their own policy decides who sees them.
+
+### Workflow
+
+- **Association:** add `has_many :workflow_runs` to `app/models/workflow.rb`, alongside the associations at lines
+  24-29.
+- **Deleting a workflow:** the recommendation is that runs stop it being deleted, through `state_allows_delete?`, in
+  the same way as an Assay with linked samples. The alternative is to destroy the runs with the workflow. See the
+  [open questions](#9-open-questions).
+
+## 3. Reading the crate
+
+### Extractor
+
+Add a new `Seek::WorkflowRunExtractor` in `lib/seek/workflow_run_extractor.rb`.
+
+- **Opening the crate:** it opens the zip with `ROCrate::Reader.read_zip`, unpacking to a temporary directory, in
+  the same way as `Seek::WorkflowExtractors::ROCrate#open_crate` (`lib/seek/workflow_extractors/rocrate.rb`). It
+  uses the plain reader, not `ROCrate::WorkflowCrateReader`, because a Process Run Crate has no main workflow, and
+  nothing from the run crate is stored as a workflow.
+- **What it reads:**
+  - the root dataset's `name`, `description`, `license` and `conformsTo`;
+  - each `CreateAction`'s `instrument` (the workflow it ran), `startTime`, `endTime`, `actionStatus`, `agent`,
+    `object` (the inputs) and `result` (the outputs);
+  - for a Provenance Run Crate, the `ControlAction`s and the step `CreateAction`s, so they can be counted and listed
+    later. They are not shown in the first iteration.
+- **The main action:** the action whose `instrument` is the crate's `mainEntity`. If there is no `mainEntity`, it is
+  the first `CreateAction`.
+
+### Validation
+
+A crate is rejected with a validation error on the upload form, or a 422 from the API, when:
+
+- it can't be read as an RO-Crate;
+- it has no `CreateAction`.
+
+A crate without a WRROC profile in `conformsTo` is accepted.
+
+### When a run is created
+
+- **Title and description:** if left blank, they default from the crate, using the root dataset's name, then the
+  main action's name.
+- **Stored columns:** `started_at`, `ended_at` and `action_status` are stored from the main action.
+- **Read when the page is shown:** the inputs, outputs and agent are read from the crate, and cached against the
+  content blob. The run never changes, so the cache never needs expiring.
+
+## 4. Controller, routes and views
+
+### Controller
+
+`WorkflowRunsController` is modelled on `DocumentsController`:
+
+- it includes `Seek::IndexPager`, `Seek::AssetsCommon`, `Seek::AssetsStandardControllerActions` and
+  `Seek::Publishing::PublishingCommon`;
+- it calls `before_action :workflow_runs_enabled?` and `api_actions :index, :show, :create, :destroy`;
+- `update` changes the metadata only. The crate can't be replaced, and there is no `create_version`.
+
+### Upload
+
+Registering a run is one step. It doesn't use the separate metadata page that workflows have
+(`WorkflowsController#create_from_ro_crate`, line 101).
+
+The form has:
+
+- the workflow and version, preselected when reached from a workflow's "Register run" button;
+- the crate file;
+- an optional title and description;
+- projects, sharing and creators.
+
+The content blob is built from the upload, as in `Legacy::WorkflowSupport`
+(`app/controllers/concerns/legacy/workflow_support.rb`, line 79). Workflows now store crates in a git version, but
+an immutable run only needs a stored `ContentBlob`.
+
+### Routes
+
+```ruby
+resources :workflow_runs, concerns: [:has_content_blobs, :publishable, :asset]
+```
+
+Add a nested `resources :workflow_runs, only: [:index]` under workflows, projects, programmes and people in
+`config/routes.rb`.
+
+### Show page
+
+- the workflow and version, with links to them;
+- the status, start and end times, duration and agent (a person or software, by name and `@id`);
+- tables of inputs and outputs, giving each one's name, `@type`, and value or file, with its size where given;
+- the profile the crate conforms to;
+- a download link for the crate.
+
+### On the workflow's page
+
+- **Related items:** runs appear in the related items tab once `'WorkflowRun'` is in `RELATABLE_TYPES`
+  (`lib/seek/related_items.rb`, line 5). `Seek::RelatedItems` finds them through `Workflow#workflow_runs`.
+- **"Register run" button:** add `[WorkflowRun, 'workflow_run[workflow_id]']` to the `'Workflow'` entry in
+  `lib/seek/add_buttons.rb` (line 50).
+
+### Search and filters
+
+Search comes from `acts_as_asset` (`lib/seek/acts_as_asset/searching.rb`). Also index the workflow's title, and the
+names of the agent, inputs and outputs, so that a run can be found by what it ran and what it used. The filters are
+by workflow and action status, alongside the default asset filters (`app/models/concerns/has_filters.rb`).
+
+## 5. Registering a new type
+
+`Document` is the template.
+
+### Feature flag
+
+`workflow_runs_enabled`, in:
+
+- `lib/seek/config_setting_attributes.yml`;
+- `config/initializers/seek_configuration.rb` (default `true`, as workflows are now enabled by default);
+- `config/initializers/seek_testing.rb`;
+- `lib/seek/enabled_features_filter.rb` (`FEATURES`), which generates `workflow_runs_enabled?`;
+- `AdminController` and `app/views/admin/features_enabled.html.erb`, under Workflows.
+
+Runs need workflows, so they are only enabled when `workflows_enabled` is too.
+
+### Navigation and display
+
+- the navbar create and browse menus (`app/views/layouts/navbar/_create_menu.html.erb` and `_browse_menu.html.erb`);
+- `config/locales/en.yml`: the name and the "info" text;
+- an avatar in `app/assets/images/avatars/`;
+- `ASSET_ORDER` in `config/initializers/seek_main.rb` (line 22);
+- `lib/seek/stats/activity_stats.rb`;
+- `app/views/admin/pagination.html.erb`.
+
+### API
+
+- `WorkflowRunSerializer`, a `ContributedResourceSerializer`;
+- a `workflow_runs` method in `app/serializers/base_serializer.rb`, and `has_many :workflow_runs` in the workflow,
+  project, programme and person serializers;
+- the OpenAPI definitions (`public/api/definitions/`), descriptions and examples, then regenerate the resolved
+  `openapi-v3-resolved` files.
+
+### Tests that list the types
+
+Update the expected type lists in `test/unit/util_test.rb`, and check the internationalization, index table column,
+filterer and dashboard stats tests.
+
+## 6. JSON API
+
+- **`POST /workflow_runs`:** multipart. The `ro_crate` part is the crate. The `data` part is the usual JSON:API
+  document, giving the workflow (as a relationship), the `workflow_version`, projects and policy, and optionally the
+  title and description. `WorkflowsController#handle_ro_crate_api_post` (`app/controllers/workflows_controller.rb`,
+  line 358) is the model to follow. This is how workflow engines and tools would register runs.
+- **`GET /workflow_runs/:id`:** returns the metadata, the workflow relationship, `workflow_version`, `started_at`,
+  `ended_at`, `action_status`, and the content blob.
+- **`GET /workflow_runs` and `DELETE /workflow_runs/:id`:** the standard behaviour.
+- **Tests:** `test/integration/api/workflow_run_api_test.rb`, using `ReadApiTestSuite`, with `min_workflow_run` and
+  `max_workflow_run` factories. It also tests creating a run from a fixture crate, and that a bad crate gives a 422.
+
+## 7. RDF and the knowledge graph
+
+### The mapping
+
+Add a row to `lib/seek/rdf/rdf_mappings.csv`:
+
+```csv
+WorkflowRun,ro_crate_metadata_jsonld,nil,j,,
+```
+
+`WorkflowRun#ro_crate_metadata_jsonld` returns the uploaded crate's `ro-crate-metadata.json`. The only change is an
+added `@base` of `<run url>/crate/`, in the same way as `Workflow#ro_crate_metadata` (`app/models/workflow.rb`,
+line 209). Relative `@id`s such as `#run-1` or `outputs/result.txt` become `<run url>/crate/#run-1` and so on, so
+they are unique to the run. Absolute `@id`s, such as an ORCID or a profile IRI, are shared with other items, which
+the per-item named graphs already handle.
+
+The method is named `ro_crate_metadata_jsonld`, not `ro_crate_metadata`, so as not to repeat the naming clash in
+[problem 6](schema-kg-work.md#6-minor-the-csv-mapping-is-now-vestigial). `Workflow#ro_crate_metadata` should be
+renamed to match.
+
+Unlike a workflow, the crate is read as uploaded and never regenerated, so it is cheap to produce. It can be cached
+against the content blob.
+
+### RDF capable types
+
+`Seek::Util.rdf_capable_types` (`lib/seek/util.rb`, line 66) only includes the Schema.org supported types. Widen it
+to the classes that include `RdfGeneration` and either support Schema.org or describe themselves with an RO-Crate:
+
+```ruby
+def self.rdf_capable_types
+  cache('rdf_capable_types') do
+    persistent_classes.select do |c|
+      c.include?(Seek::Rdf::RdfGeneration) && (c.schema_org_supported? || c.rdf_from_ro_crate?)
+    end.sort_by(&:name)
+  end
+end
+```
+
+`rdf_from_ro_crate?` is a class method that is `false` by default and `true` for WorkflowRun. Everything that
+follows from this list then covers runs:
+
+- `rdf_supported?`;
+- `.rdf` responses and FAIR Signposting;
+- `RdfGenerationQueue` and "regenerate all RDF".
+
+### The `*,to_schema_ld` row
+
+This row would call `to_schema_ld` on a run, which raises `UnsupportedTypeException`. Change the row to a method
+that returns `nil` when `schema_org_supported?` is false. For example:
+
+```csv
+*,schema_org_json_ld_for_rdf,nil,j,,
+```
+
+This also deals with `Git::Version`, mentioned in problem 6.
+
+### Linking the run into the graph
+
+Without Schema.org, no statement in the crate has the run's own IRI as its subject. The crate's statements would be
+disconnected from the run, as a workflow's crate is ([problem 5](schema-kg-work.md#5-major-workflow-ro-crate-generation-is-heavy-and-unguarded)).
+
+The proposal is to add these statements to the RDF copy only. Every IRI in them is a SEEK URL, the same IRI SEEK
+uses as the item's `@id` and as its subject in the graph (`rdf_resource`, which is the item's `polymorphic_url`):
+
+```turtle
+<https://seek.example.org/workflow_runs/5>
+    schema:subjectOf  <https://seek.example.org/workflow_runs/5/crate/> ;
+    schema:instrument <https://seek.example.org/workflows/12> ,
+                      <https://seek.example.org/workflows/12?version=3> .
+```
+
+- **`schema:subjectOf <run url>/crate/`** links the run to the crate's root entity. The crate's `./` resolves to
+  this IRI through the `@base` added by `ro_crate_metadata_jsonld`.
+- **`schema:instrument <workflow url>`** links the run to the workflow. `instrument` is the term WRROC uses on the
+  `CreateAction` for the workflow that was run. The crate's own `instrument` points to the crate's copy of the
+  workflow, under `<run url>/crate/`, not to SEEK's, so this statement is the only link to SEEK's workflow. It uses
+  the workflow's IRI without a version, because that is the subject of the workflow's own statements, so queries
+  can join runs to workflows directly.
+- **`schema:instrument <workflow url>?version=n`** records which version was run. It is the form SEEK already uses
+  for a version's IRI (`resource_url` in `lib/seek/bio_schema/resource_decorators/base_decorator.rb`, and
+  `handle_uri_for_item` in `CSVMappingsHandling`). For now nothing in the graph has a version IRI as its subject, as
+  a workflow's statements describe its latest version under the unversioned IRI. It becomes useful if versions get
+  their own statements later. The alternative is a literal, `<run> schema:version 3`, which says less.
+
+`schema:isBasedOn` is not used, as a workflow's JSON-LD already uses it for the previous version
+(`previous_version_url` in `lib/seek/bio_schema/resource_decorators/creative_work.rb`).
+
+These use Schema.org terms but are not a Schema.org description of the run. Without them, the run's statements can
+only be found through the crate's root entity, and nothing links the run to SEEK's workflow.
+
+### The WRROC context
+
+Run crates use `https://w3id.org/ro/terms/workflow-run/context` alongside the RO-Crate context. To stop RDF
+generation fetching it, add it to `Seek::Rdf::JSONLdContexts::CONTEXTS` (`lib/seek/rdf/json_ld_contexts.rb`), with
+the context file in `lib/seek/rdf/json_ld_contexts/`. Check its licence first. Any other remote context a crate
+names would still be fetched. An option is to reject crates whose contexts aren't preloaded, or to drop those
+contexts and log a warning.
+
+### Errors
+
+Wrap the crate parsing in `ro_crate_metadata_jsonld`, so that a crate that can't be read is logged and gives no
+statements, rather than failing `RdfGenerationJob`. The same is still to do for workflows (problem 5).
+
+### Privacy
+
+A run crate can contain local file paths, host names, parameter values and names of people. It goes into the
+public graph only when the run is public, following the graph selection in `RdfRepository`. The upload form should
+say that the crate's contents are published with the run.
+
+### Example query
+
+Add a query to `config/sparql_queries.yml`: the runs of a workflow, with their status, start and end times.
+
+## 8. Test fixtures
+
+Add these to `test/fixtures/files/workflow_runs/`:
+
+- a small Workflow Run Crate zip;
+- a Provenance Run Crate zip;
+- a zip that isn't an RO-Crate;
+- a crate with no `CreateAction`.
+
+Take the first two from the WRROC examples, after checking their licences.
+
+## 9. Open questions
+
+- Should a workflow's runs block deleting it, or be deleted with it?
+- Are the linking statements in [section 7](#linking-the-run-into-the-graph) acceptable while runs have no
+  Schema.org description?
+- Should run outputs be linkable to DataFiles later, for example by matching checksums?
+- Should a workflow's own JSON-LD list its runs, for example as `subjectOf`?
+- Should crates naming contexts that aren't preloaded be rejected?
+
+## 10. Implementation steps
+
+Each step is reviewed before the next.
+
+1. **Model:** the migration, model, factories, feature flag and type registration (section 5). Unit tests.
+2. **Crate reading:** the extractor and validation, with the fixtures. Unit tests.
+3. **Web UI:** the controller, routes, upload form, show page, the "Register run" button and related items.
+   Functional tests.
+4. **RDF:**
+   - the mapping row and `ro_crate_metadata_jsonld`;
+   - the `rdf_capable_types` change and the `to_schema_ld` guard;
+   - the WRROC context;
+   - the linking statements and error handling;
+   - unit and triple store tests, and the example query.
+5. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md).
+6. **Search and filters.**
+7. **JSON API:** the serializer, API actions and OpenAPI docs. Integration tests.
+8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
+   search and the JSON API.
