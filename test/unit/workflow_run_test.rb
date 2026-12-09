@@ -11,6 +11,53 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_equal 'CompletedActionStatus', run.action_status
   end
 
+  test 'run details are taken from the crate' do
+    run = FactoryBot.create(:workflow_run, title: nil, description: nil, license: nil)
+    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'Sorting the lines of a text file in reverse order.', run.description
+    assert_equal 'CC-BY-4.0', run.license
+    assert_equal Time.utc(2026, 12, 1, 10, 0, 0), run.started_at
+    assert_equal Time.utc(2026, 12, 1, 10, 5, 30), run.ended_at
+    assert_equal 'CompletedActionStatus', run.action_status
+  end
+
+  test 'title, description and license given are kept' do
+    run = FactoryBot.create(:workflow_run, title: 'My run', description: 'My description', license: 'MIT')
+    assert_equal 'My run', run.title
+    assert_equal 'My description', run.description
+    assert_equal 'MIT', run.license
+    assert_equal 'CompletedActionStatus', run.action_status
+  end
+
+  test 'a run of a provenance run crate' do
+    run = FactoryBot.create(:workflow_run, title: nil, content_blob: FactoryBot.build(:provenance_run_crate))
+    assert_equal 'Provenance of a run of Sort lines', run.title
+    assert_equal 'FailedActionStatus', run.action_status
+    assert_nil run.ended_at
+  end
+
+  test 'needs a crate that describes a run' do
+    run = FactoryBot.build(:workflow_run, content_blob: nil)
+    refute run.valid?
+    assert run.errors.added?(:content_blob, :blank)
+
+    run = FactoryBot.build(:workflow_run, content_blob: FactoryBot.build(:no_action_run_crate))
+    refute run.valid?
+    assert_includes run.errors[:content_blob], "The RO-Crate doesn't describe a run: it has no CreateAction."
+
+    run = FactoryBot.build(:workflow_run, content_blob: FactoryBot.build(:not_a_run_crate))
+    refute run.valid?
+    assert_includes run.errors[:content_blob], 'No RO-Crate metadata file was found in the zip.'
+  end
+
+  test 'crate is only checked on create' do
+    run = FactoryBot.create(:workflow_run)
+    run.title = 'Updated'
+    assert run.valid?
+    disable_authorization_checks { assert run.save }
+    assert_equal 'CompletedActionStatus', run.reload.action_status
+  end
+
   test 'is an asset without versions' do
     run = FactoryBot.create(:workflow_run)
     assert run.is_asset?
@@ -22,13 +69,14 @@ class WorkflowRunTest < ActiveSupport::TestCase
     workflow = FactoryBot.create(:public_workflow)
     person = FactoryBot.create(:person)
     run = WorkflowRun.new(title: 'run', workflow: workflow, projects: person.projects, contributor: person,
-                          policy: FactoryBot.create(:private_policy))
+                          policy: FactoryBot.create(:private_policy),
+                          content_blob: FactoryBot.build(:workflow_run_crate))
     assert run.valid?
 
+    # a blank title is taken from the crate
     run.title = nil
-    refute run.valid?
-    assert run.errors.added?(:title, :blank)
-    run.title = 'run'
+    assert run.valid?
+    assert_equal 'Run of Sort lines on input.txt', run.title
 
     run.projects = []
     refute run.valid?

@@ -30,7 +30,8 @@ RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_
 - Versions of a run.
 - Strict validation against the WRROC profiles. The `conformsTo` profile is recorded, not required.
 - Matching the crate's workflow to a SEEK workflow automatically.
-- Linking a run's inputs and outputs to DataFiles.
+- Crates that include their input and output files. For now, a crate is assumed to only reference its files by
+  URL. See [section 11](#11-registering-the-runs-files-as-datafiles).
 - Links to assays (ISA), and DOIs.
 
 ## 2. Data model
@@ -86,16 +87,22 @@ end
 
 Add a new `Seek::WorkflowRunExtractor` in `lib/seek/workflow_run_extractor.rb`.
 
-- **Opening the crate:** it opens the zip with `ROCrate::Reader.read_zip`, unpacking to a temporary directory, in
-  the same way as `Seek::WorkflowExtractors::ROCrate#open_crate` (`lib/seek/workflow_extractors/rocrate.rb`). It
-  uses the plain reader, not `ROCrate::WorkflowCrateReader`, because a Process Run Crate has no main workflow, and
-  nothing from the run crate is stored as a workflow.
+- **Opening the crate:** it reads only `ro-crate-metadata.json` from the zip, using rubyzip, and parses the
+  `@graph` itself. It doesn't unpack the crate with `ROCrate::Reader.read_zip`, as
+  `Seek::WorkflowExtractors::ROCrate#open_crate` does, because a run crate can hold large files, and nothing from the
+  crate is stored as a workflow. The metadata file closest to the top of the zip is used, as the crate may be within
+  a directory. It reads from a file path, an IO, or a `ContentBlob`, including one that hasn't been saved yet.
 - **What it reads:**
   - the root dataset's `name`, `description`, `license` and `conformsTo`;
   - each `CreateAction`'s `instrument` (the workflow it ran), `startTime`, `endTime`, `actionStatus`, `agent`,
     `object` (the inputs) and `result` (the outputs);
-  - for a Provenance Run Crate, the `ControlAction`s and the step `CreateAction`s, so they can be counted and listed
-    later. They are not shown in the first iteration.
+  - for each input and output, its name, `@type`, the `FormalParameter` it is an example of (`exampleOfWork`), its
+    `value` (for a `PropertyValue`), `contentSize`, `encodingFormat`, and the URL of a file;
+  - for a Provenance Run Crate, the step `CreateAction`s, so they can be counted and listed later. They are not shown
+    in the first iteration.
+- **Files are referenced, not included:** for now, a crate is assumed to reference its input and output files by
+  URL, as their `@id`, `contentUrl` or `url`, rather than including them. A file's URL is the first of these that is
+  an `http` or `https` URL.
 - **The main action:** the action whose `instrument` is the crate's `mainEntity`. If there is no `mainEntity`, it is
   the first `CreateAction`.
 
@@ -103,16 +110,19 @@ Add a new `Seek::WorkflowRunExtractor` in `lib/seek/workflow_run_extractor.rb`.
 
 A crate is rejected with a validation error on the upload form, or a 422 from the API, when:
 
-- it can't be read as an RO-Crate;
+- it isn't a zip;
+- it has no RO-Crate metadata file, or the file isn't valid JSON or has no `@graph`;
 - it has no `CreateAction`.
 
 A crate without a WRROC profile in `conformsTo` is accepted.
 
 ### When a run is created
 
-- **Title and description:** if left blank, they default from the crate, using the root dataset's name, then the
-  main action's name.
-- **Stored columns:** `started_at`, `ended_at` and `action_status` are stored from the main action.
+- **Title, description and license:** if left blank, they default from the crate. The title is the root dataset's
+  name, then the main action's name.
+- **Stored columns:** `started_at`, `ended_at` and `action_status` are stored from the main action. The status is
+  stored without the Schema.org namespace, for example `CompletedActionStatus`.
+- **Only on create:** the crate can't be replaced, so it is only checked and read when the run is created.
 - **Read when the page is shown:** the inputs, outputs and agent are read from the crate, and cached against the
   content blob. The run never changes, so the cache never needs expiring.
 
@@ -340,19 +350,22 @@ Add a query to `config/sparql_queries.yml`: the runs of a workflow, with their s
 
 Add these to `test/fixtures/files/workflow_runs/`:
 
-- a small Workflow Run Crate zip;
-- a Provenance Run Crate zip;
-- a zip that isn't an RO-Crate;
-- a crate with no `CreateAction`.
+- `workflow-run.crate.zip`: a Workflow Run Crate of a completed run;
+- `provenance-run.crate.zip`: a Provenance Run Crate of a failed run with two steps, within a directory of the zip;
+- `not-a-crate.zip`: a zip that isn't an RO-Crate;
+- `no-action.crate.zip`: a crate with no `CreateAction`;
+- `invalid-json.crate.zip`: a crate whose metadata isn't valid JSON.
 
-Take the first two from the WRROC examples, after checking their licences.
+These were written for SEEK rather than taken from the WRROC examples, so there is no licence to check. Their input
+and output files are referenced by `https://example.com/data/` URLs, and not included.
 
 ## 9. Open questions
 
 - Should a workflow's runs block deleting it, or be deleted with it?
 - Are the linking statements in [section 7](#linking-the-run-into-the-graph) acceptable while runs have no
   Schema.org description?
-- Should run outputs be linkable to DataFiles later, for example by matching checksums?
+- When a run's file is already registered as a DataFile, should it be matched by URL alone, or also by checksum?
+- Should a DataFile registered from a run be fetched and cached, or stay a link to the URL?
 - Should a workflow's own JSON-LD list its runs, for example as `subjectOf`?
 - Should crates naming contexts that aren't preloaded be rejected?
 
@@ -375,3 +388,45 @@ Each step is reviewed before the next.
 7. **JSON API:** the serializer, API actions and OpenAPI docs. Integration tests.
 8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
    search and the JSON API.
+9. **DataFiles:** register the run's input and output files as DataFiles ([section
+   11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests.
+
+## 11. Registering the run's files as DataFiles
+
+When a run is registered, each input and output file the crate references by URL is registered as a DataFile, and
+linked to the run. This comes last, once runs work without it.
+
+### Which files
+
+- Each `File` in the main action's `object` (inputs) and `result` (outputs) with an `http` or `https` URL, as read
+  by the extractor's `inputs` and `outputs`.
+- `PropertyValue`s and other non-file values aren't registered. They are shown on the run's page.
+- A file with no URL is skipped, and listed on the run's page as not registered.
+
+### The DataFiles
+
+- **Content:** a remote `ContentBlob` with the file's URL, `encodingFormat` as its content type, and the file's name
+  as its filename. The file isn't fetched when the run is registered. Whether to cache it later is an open question.
+- **Metadata:** the file's name as the title. The run's projects, policy and contributor are used, so the files are
+  shared as the run is. The description says which run, and which parameter, the file came from.
+- **Files already registered:** if a DataFile the contributor can view already has a content blob with the same URL,
+  it is linked instead of registering a new one.
+- **Failures:** a file that can't be registered doesn't stop the run being registered. The error is logged and the
+  file is listed as not registered.
+
+### Linking runs to DataFiles
+
+- **A join table**, `workflow_run_data_files`, with `workflow_run_id`, `data_file_id`, `direction` (`input` or
+  `output`) and `parameter` (the `FormalParameter`'s name). `Workflow` and `WorkflowDataFile` are the model to follow.
+- **Associations:** `WorkflowRun#input_data_files`, `#output_data_files` and `#data_files`, and
+  `DataFile#workflow_runs`. Runs and DataFiles then appear in each other's related items, through
+  `RELATABLE_TYPES`.
+- **On the run's page:** the inputs and outputs tables link to the DataFiles.
+- **In the knowledge graph:** a DataFile's IRI is its SEEK URL, but the crate uses the file's own URL. Add
+  `<data file> schema:sameAs <file url>` to the run's RDF copy, so the two can be joined. This is a candidate for the
+  open question on linking statements.
+
+### When it happens
+
+Registering the files is done after the run is created, in a job, so a crate with many files doesn't slow the
+upload. The run's page says when files are still being registered.

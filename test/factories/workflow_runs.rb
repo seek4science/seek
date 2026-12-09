@@ -1,20 +1,35 @@
 FactoryBot.define do
+  # Workflow Run RO-Crates
+  factory(:workflow_run_crate, parent: :content_blob) do
+    original_filename { 'workflow-run.crate.zip' }
+    content_type { 'application/zip' }
+    data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/workflow-run.crate.zip')) }
+  end
+
+  factory(:provenance_run_crate, parent: :content_blob) do
+    original_filename { 'provenance-run.crate.zip' }
+    content_type { 'application/zip' }
+    data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/provenance-run.crate.zip')) }
+  end
+
+  factory(:no_action_run_crate, parent: :content_blob) do
+    original_filename { 'no-action.crate.zip' }
+    content_type { 'application/zip' }
+    data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/no-action.crate.zip')) }
+  end
+
+  factory(:not_a_run_crate, parent: :content_blob) do
+    original_filename { 'not-a-crate.zip' }
+    content_type { 'application/zip' }
+    data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/not-a-crate.zip')) }
+  end
+
   # WorkflowRun
   factory(:workflow_run) do
     title { 'This Workflow Run' }
     with_project_contributor
     workflow { FactoryBot.create(:public_workflow) }
-
-    after(:create) do |workflow_run|
-      if workflow_run.content_blob.blank?
-        workflow_run.content_blob = FactoryBot.create(:min_content_blob, content_type: 'application/zip',
-                                                                         original_filename: 'run.crate.zip',
-                                                                         asset: workflow_run)
-      else
-        workflow_run.content_blob.asset = workflow_run
-        workflow_run.content_blob.save
-      end
-    end
+    content_blob { FactoryBot.build(:workflow_run_crate) }
   end
 
   factory(:public_workflow_run, parent: :workflow_run) do
@@ -30,11 +45,7 @@ FactoryBot.define do
     title { 'A Minimal Workflow Run' }
     workflow { FactoryBot.create(:public_workflow) }
     policy { FactoryBot.create(:downloadable_public_policy) }
-    after(:create) do |workflow_run|
-      workflow_run.content_blob = FactoryBot.create(:min_content_blob, content_type: 'application/zip',
-                                                                       original_filename: 'run.crate.zip',
-                                                                       asset: workflow_run)
-    end
+    content_blob { FactoryBot.build(:workflow_run_crate) }
   end
 
   factory(:max_workflow_run, class: WorkflowRun) do
@@ -42,19 +53,14 @@ FactoryBot.define do
     title { 'A Maximal Workflow Run' }
     description { 'A run of the workflow on the test data' }
     workflow { FactoryBot.create(:public_workflow) }
-    started_at { Time.utc(2026, 12, 1, 10, 0, 0) }
-    ended_at { Time.utc(2026, 12, 1, 10, 5, 30) }
-    action_status { 'CompletedActionStatus' }
     other_creators { 'Blogs, Joe' }
     assets_creators do
       [AssetsCreator.new(affiliation: 'University of Somewhere',
                          creator: FactoryBot.create(:person, first_name: 'Some', last_name: 'One'))]
     end
     policy { FactoryBot.create(:downloadable_public_policy) }
+    content_blob { FactoryBot.build(:workflow_run_crate) }
     after(:create) do |workflow_run|
-      workflow_run.content_blob = FactoryBot.create(:min_content_blob, content_type: 'application/zip',
-                                                                       original_filename: 'run.crate.zip',
-                                                                       asset: workflow_run)
       workflow_run.annotate_with(%w[WorkflowRun-tag1 WorkflowRun-tag2], 'tag', workflow_run.contributor)
       workflow_run.save!
     end
