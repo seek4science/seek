@@ -144,6 +144,19 @@ SEEK::Application.routes.draw do
         patch '' => 'git#update', as: :git_update_version
       end
     end
+
+    # Read-only git Smart HTTP access, e.g. `git clone https://<seek>/workflows/123.git`.
+    # `nested` can't produce the `.git` suffix on the ID segment, so build the path from the parent resource's param,
+    # the same way `nested` does, e.g. `/workflows/:workflow_id.git`.
+    collection do
+      id_param = parent_resource.nested_param
+      scope ":#{id_param}.git", controller: :git_http, format: false, constraints: { id_param => /\d+/ } do
+        get '' => 'git_http#show', as: :git_clone
+        get 'info/refs' => 'git_http#info_refs', as: :git_info_refs
+        post 'git-upload-pack' => 'git_http#upload_pack', as: :git_upload_pack
+        post 'git-receive-pack' => 'git_http#receive_pack', as: :git_receive_pack
+      end
+    end
   end
 
   concern :has_avatar do
