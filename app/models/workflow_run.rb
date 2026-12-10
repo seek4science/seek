@@ -94,10 +94,12 @@ class WorkflowRun < ApplicationRecord
 
   private
 
-  # The run's own statements, with full IRIs so they don't depend on the crate's context. The workflow is only named
-  # if it is public, as with the related items in the Schema.org descriptions.
+  # The run's own statements, with full IRIs so they don't depend on the crate's context: its crate, its projects and
+  # the workflow that was run. The workflow is only named if it is public, as with the related items in the
+  # Schema.org descriptions.
   def rdf_link_entity
     entity = { '@id' => rdf_seek_id, "#{SCHEMA_ORG}subjectOf" => { '@id' => './' } }
+    entity["#{SCHEMA_ORG}producer"] = projects.map { |project| { '@id' => project.rdf_seek_id } } if projects.any?
     if workflow&.can_view?(nil)
       workflow_url = workflow.rdf_seek_id
       entity["#{SCHEMA_ORG}instrument"] = [{ '@id' => workflow_url },

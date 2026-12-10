@@ -120,6 +120,43 @@ class SparqlQueriesTest < ActionDispatch::IntegrationTest
     assert_equal @person.name, result[:authors].to_s
   end
 
+  test 'workflow runs by project query gives the workflow and project of a run' do
+    results = run_query(QUERIES['schema_workflow_runs_by_project']['query'])
+    assert_equal 1, results.count
+    result = results.first
+    assert_equal @workflow_run.rdf_resource, result[:run]
+    assert_equal 'Run of Sort lines on input.txt', result[:name].to_s
+    assert_equal @workflow.rdf_resource, result[:workflow]
+    assert_equal @workflow.title, result[:workflowName].to_s
+    assert_equal @project.rdf_resource, result[:project]
+    assert_equal @project.title, result[:projectName].to_s
+  end
+
+  test 'workflow run crates query gives the run and profiles of a crate' do
+    results = run_query(QUERIES['schema_workflow_run_crates']['query'])
+    assert_equal 1, results.count
+    result = results.first
+    assert_equal RDF::URI("#{@workflow_run.rdf_seek_id}/crate/"), result[:crate]
+    assert_equal 'Run of Sort lines on input.txt', result[:name].to_s
+    assert_equal @workflow_run.rdf_resource, result[:run]
+    assert_equal RDF::URI("#{@workflow_run.rdf_seek_id}/crate/packed.cwl"), result[:mainWorkflow]
+    assert_equal ['https://w3id.org/ro/wfrun/process/0.5', 'https://w3id.org/ro/wfrun/workflow/0.5'],
+                 result[:profiles].to_s.split(', ').sort
+  end
+
+  test 'workflow run inputs and outputs query gives their urls and values' do
+    results = run_query(QUERIES['schema_workflow_run_inputs_outputs']['query'])
+    # Virtuoso gives a boolean value as 1
+    rows = results.map do |r|
+      value = r[:value]&.to_s
+      [r[:direction].to_s, r[:parameter].to_s, r[:url]&.to_s, value == '1' ? 'true' : value]
+    end.sort
+    assert_equal [['input', 'input_file', 'https://example.com/data/input.txt', nil],
+                  ['input', 'reverse', nil, 'true'],
+                  ['output', 'output_file', 'https://example.com/data/output.txt', nil]], rows
+    assert(results.all? { |r| r[:run] == @workflow_run.rdf_resource })
+  end
+
   private
 
   # note the option is :graph - anything else is silently ignored, and the query would then run

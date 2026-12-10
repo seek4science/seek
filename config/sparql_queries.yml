@@ -176,6 +176,67 @@ schema_workflow_runs:
     }
     ORDER BY DESC(?startTime)
 
+schema_workflow_runs_by_project:
+  title: "List workflow runs with their workflows and projects"
+  description: "Find all workflow runs, with the workflow that was run and the projects the run belongs to"
+  query: |
+    PREFIX schema: <https://schema.org/>
+    PREFIX bioschemas: <https://bioschemas.org/terms/>
+    SELECT ?run ?name ?workflow ?workflowName ?project ?projectName
+    WHERE {
+      # a run is described by its Workflow Run RO-Crate
+      ?run schema:subjectOf ?crate .
+      OPTIONAL { ?crate schema:name ?name }
+      OPTIONAL {
+        ?run schema:instrument ?workflow .
+        ?workflow a bioschemas:ComputationalWorkflow .
+        OPTIONAL { ?workflow schema:name ?workflowName }
+      }
+      OPTIONAL {
+        ?run schema:producer ?project .
+        ?project a schema:Project .
+        OPTIONAL { ?project schema:name ?projectName }
+      }
+    }
+    ORDER BY ?projectName ?workflowName ?name
+
+schema_workflow_run_inputs_outputs:
+  title: "List the inputs and outputs of workflow runs"
+  description: "Find the inputs and outputs of each workflow run: the files and folders, with their URLs, and the parameter values"
+  query: |
+    PREFIX schema: <https://schema.org/>
+    SELECT DISTINCT ?run ?runName ?direction ?parameter ?name ?type ?url ?value ?format ?size
+    WHERE {
+      # the run of the crate's main workflow is a CreateAction, whose object is its inputs and result its outputs
+      ?run schema:subjectOf ?crate .
+      ?crate schema:mainEntity ?mainWorkflow ;
+             schema:mentions ?action .
+      ?action a schema:CreateAction ;
+              schema:instrument ?mainWorkflow .
+      OPTIONAL { ?crate schema:name ?runName }
+      {
+        ?action schema:object ?item .
+        BIND("input" AS ?direction)
+      } UNION {
+        ?action schema:result ?item .
+        BIND("output" AS ?direction)
+      }
+      OPTIONAL { ?item a ?itemType }
+      BIND(REPLACE(STR(?itemType), "^.*[/#]", "") AS ?type)
+      OPTIONAL { ?item schema:name ?name }
+      OPTIONAL { ?item schema:exampleOfWork/schema:name ?parameter }
+      OPTIONAL { ?item schema:value ?value }
+      OPTIONAL { ?item schema:encodingFormat ?format }
+      OPTIONAL { ?item schema:contentSize ?size }
+      # a file or folder is identified by its URL, unless it is in the crate, when it may give its URL instead
+      OPTIONAL { ?item schema:contentUrl ?contentUrl }
+      OPTIONAL { ?item schema:url ?itemUrl }
+      BIND(COALESCE(?contentUrl, ?itemUrl,
+                    IF(?itemType != schema:PropertyValue && !STRSTARTS(STR(?item), STR(?crate)), ?item, ?unbound))
+           AS ?url)
+    }
+    ORDER BY ?run ?direction ?parameter
+
 schema_ro_crates:
   title: "List all RO-Crates"
   description: "Find all RO-Crates, with the RO-Crate specification version and any profiles they conform to"
@@ -195,6 +256,25 @@ schema_ro_crates:
       }
     }
     GROUP BY ?crate ?name ?specification
+    ORDER BY ?name
+
+schema_workflow_run_crates:
+  title: "List all Workflow Run RO-Crates"
+  description: "Find all Workflow Run RO-Crates, with the run they describe, their main workflow and the Workflow Run Crate profiles they conform to"
+  query: |
+    PREFIX schema: <https://schema.org/>
+    PREFIX dct: <http://purl.org/dc/terms/>
+    SELECT ?crate ?name ?run ?mainWorkflow (GROUP_CONCAT(DISTINCT ?profile; separator=", ") AS ?profiles)
+    WHERE {
+      # a Workflow Run RO-Crate's root dataset conforms to one of the Process, Workflow or Provenance Run Crate profiles
+      ?crate a schema:Dataset ;
+             dct:conformsTo ?profile .
+      FILTER(STRSTARTS(STR(?profile), "https://w3id.org/ro/wfrun/"))
+      OPTIONAL { ?crate schema:name ?name }
+      OPTIONAL { ?run schema:subjectOf ?crate }
+      OPTIONAL { ?crate schema:mainEntity ?mainWorkflow }
+    }
+    GROUP BY ?crate ?name ?run ?mainWorkflow
     ORDER BY ?name
 
 schema_workflow_files:

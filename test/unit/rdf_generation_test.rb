@@ -316,6 +316,8 @@ class RDFGenerationTest < ActiveSupport::TestCase
     action = RDF::URI("#{run.rdf_seek_id}/crate/#run-1")
 
     assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.subjectOf, crate))
+    assert_equal run.projects.map(&:rdf_seek_id),
+                 graph.query([run.rdf_resource, schema.producer, nil]).map { |st| st.object.to_s }
     assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.instrument, workflow.rdf_resource))
     assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.instrument,
                                                RDF::URI("#{workflow.rdf_seek_id}?version=1")))
