@@ -104,6 +104,8 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_response :success
     assert_select 'select#workflow_run_workflow_id option[value=?]', @workflow.id.to_s
     assert_select 'select#workflow_run_workflow_version', count: 0
+    # the title is taken from the crate if left blank, so the form's validation doesn't require it
+    assert_select 'input#workflow_run_title[data-optional=true]'
   end
 
   test 'new for a workflow shows its versions' do
@@ -142,7 +144,7 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_redirected_to workflow_run_path(run)
     assert_equal @workflow, run.workflow
     assert_equal 1, run.workflow_version
-    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'Run of Sort lines', run.title
     assert_equal 'CompletedActionStatus', run.action_status
     assert_equal @person, run.contributor
     assert_equal 'workflow-run.crate.zip', run.content_blob.original_filename
@@ -163,7 +165,7 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_redirected_to workflow_run_path(run)
     assert_nil run.workflow
     assert_nil run.workflow_version
-    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'Run of Sort lines', run.title
   end
 
   test 'show a run without a workflow' do

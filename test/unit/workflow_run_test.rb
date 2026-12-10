@@ -13,7 +13,7 @@ class WorkflowRunTest < ActiveSupport::TestCase
 
   test 'run details are taken from the crate' do
     run = FactoryBot.create(:workflow_run, title: nil, description: nil, license: nil)
-    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'Run of Sort lines', run.title
     assert_equal 'Sorting the lines of a text file in reverse order.', run.description
     assert_equal 'CC-BY-4.0', run.license
     assert_equal Time.utc(2026, 12, 1, 10, 0, 0), run.started_at
@@ -31,7 +31,7 @@ class WorkflowRunTest < ActiveSupport::TestCase
 
   test 'a run of a provenance run crate' do
     run = FactoryBot.create(:workflow_run, title: nil, content_blob: FactoryBot.build(:provenance_run_crate))
-    assert_equal 'Provenance of a run of Sort lines', run.title
+    assert_equal 'Run of Sort lines', run.title
     assert_equal 'FailedActionStatus', run.action_status
     assert_nil run.ended_at
   end
@@ -76,7 +76,7 @@ class WorkflowRunTest < ActiveSupport::TestCase
     # a blank title is taken from the crate
     run.title = nil
     assert run.valid?
-    assert_equal 'Run of Sort lines on input.txt', run.title
+    assert_equal 'Run of Sort lines', run.title
 
     run.projects = []
     refute run.valid?

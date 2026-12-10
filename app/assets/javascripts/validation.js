@@ -11,9 +11,9 @@ function validateResourceFields(resourceName, parentId=null) {
         return false;
     }
 
-    // Check the title is present, if the form has a title field
+    // Check the title is present, if the form has a title field that isn't marked as optional
     var title = $j('#' + resourceName + '_title');
-    if (title.length && !title.val()) {
+    if (title.length && !title.val() && !title.data('optional')) {
         alert("Please specify the title!");
         title.focus();
         title.highlight();

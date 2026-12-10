@@ -36,8 +36,9 @@ module Seek
       end
     end
 
+    # The run's name, or else the crate's.
     def title
-      root['name'].presence || action['name'].presence
+      action['name'].presence || root['name'].presence
     end
 
     def description

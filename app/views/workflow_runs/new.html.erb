@@ -14,7 +14,8 @@
 
     <div class="form-group">
       <label>Title</label>
-      <%= text_field_tag 'workflow_run[title]', params.dig(:workflow_run, :title), class: 'form-control' -%>
+      <%= text_field_tag 'workflow_run[title]', params.dig(:workflow_run, :title), class: 'form-control',
+                         data: { optional: true } -%>
       <p class="help-block">If left blank, the title is taken from the RO-Crate.</p>
     </div>
 

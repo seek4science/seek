@@ -6,7 +6,7 @@ class WorkflowRunExtractorTest < ActiveSupport::TestCase
     assert extractor.valid?
     assert_empty extractor.errors
 
-    assert_equal 'Run of Sort lines on input.txt', extractor.title
+    assert_equal 'Run of Sort lines', extractor.title
     assert_equal 'Sorting the lines of a text file in reverse order.', extractor.description
     assert_equal 'CC-BY-4.0', extractor.license
     assert_equal Time.utc(2026, 12, 1, 10, 0, 0), extractor.started_at
@@ -55,7 +55,7 @@ class WorkflowRunExtractorTest < ActiveSupport::TestCase
     assert extractor.valid?
 
     assert_equal '#run-1', extractor.main_action['@id']
-    assert_equal 'Provenance of a run of Sort lines', extractor.title
+    assert_equal 'Run of Sort lines', extractor.title
     assert_equal 'Run of Sort lines', extractor.main_action['name']
     assert_nil extractor.description
     assert_equal 'FailedActionStatus', extractor.action_status
@@ -76,16 +76,29 @@ class WorkflowRunExtractorTest < ActiveSupport::TestCase
 
   test 'reads from an IO and a content blob' do
     File.open(fixture_path('workflow-run.crate.zip'), 'rb') do |file|
-      assert_equal 'Run of Sort lines on input.txt', Seek::WorkflowRunExtractor.new(file).title
+      assert_equal 'Run of Sort lines', Seek::WorkflowRunExtractor.new(file).title
     end
 
     blob = FactoryBot.build(:workflow_run_crate)
-    assert_equal 'Run of Sort lines on input.txt', Seek::WorkflowRunExtractor.new(blob).title
+    assert_equal 'Run of Sort lines', Seek::WorkflowRunExtractor.new(blob).title
 
     blob.save!
     assert blob.file_exists?
-    assert_equal 'Run of Sort lines on input.txt',
+    assert_equal 'Run of Sort lines',
                  Seek::WorkflowRunExtractor.new(ContentBlob.find(blob.id)).title
+  end
+
+  test "uses the crate's name as the title if the run has no name" do
+    graph = [{ '@id' => 'ro-crate-metadata.json', '@type' => 'CreativeWork', 'about' => { '@id' => './' } },
+             { '@id' => './', '@type' => 'Dataset', 'name' => 'A crate', 'mentions' => { '@id' => '#run' } },
+             { '@id' => '#run', '@type' => 'CreateAction' }]
+    zip = Zip::OutputStream.write_buffer do |out|
+      out.put_next_entry('ro-crate-metadata.json')
+      out.write({ '@context' => 'https://w3id.org/ro/crate/1.1/context', '@graph' => graph }.to_json)
+    end
+    zip.rewind
+
+    assert_equal 'A crate', Seek::WorkflowRunExtractor.new(zip).title
   end
 
   test 'rejects files that are not run crates' do

@@ -119,8 +119,8 @@ A crate without a WRROC profile in `conformsTo` is accepted.
 
 ### When a run is created
 
-- **Title, description and license:** if left blank, they default from the crate. The title is the root dataset's
-  name, then the main action's name.
+- **Title, description and license:** if left blank, they default from the crate. The title is the run's name (the
+  main action's name), or else the root dataset's name.
 - **Stored columns:** `started_at`, `ended_at` and `action_status` are stored from the main action. The status is
   stored without the Schema.org namespace, for example `CompletedActionStatus`.
 - **Only on create:** the crate can't be replaced, so it is only checked and read when the run is created.
