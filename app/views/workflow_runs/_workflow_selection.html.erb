@@ -1,11 +1,12 @@
 <% workflow = workflow_run.workflow if workflow_run.workflow&.can_view? %>
 <%= panel(t('workflow'), id: 'workflow-run-workflow') do %>
   <div class="form-group">
-    <label class="required">The <%= t('workflow').downcase %> that was run</label>
+    <label>The <%= t('workflow').downcase %> that was run</label>
     <%= select_tag 'workflow_run[workflow_id]',
                    options_from_collection_for_select(workflow_run_viewable_workflows, :id, :title, workflow&.id),
-                   include_blank: workflow.nil?, class: 'form-control', id: 'workflow_run_workflow_id',
+                   include_blank: true, class: 'form-control', id: 'workflow_run_workflow_id',
                    data: { url: new_workflow_run_path } %>
+    <p class="help-block">Optional. Leave blank if the <%= t('workflow').downcase %> isn't registered here.</p>
   </div>
   <% if workflow %>
     <div class="form-group">

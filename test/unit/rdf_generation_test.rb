@@ -350,6 +350,15 @@ class RDFGenerationTest < ActiveSupport::TestCase
     refute(graph.statements.any? { |st| st.object.to_s.start_with?(workflow.rdf_seek_id) })
   end
 
+  test 'workflow run rdf without a workflow' do
+    run = FactoryBot.create(:public_workflow_run, workflow: nil)
+
+    graph = parse_rdf(run.to_rdf)
+    schema = RDF::Vocabulary.new('https://schema.org/')
+    assert graph.has_statement?(RDF::Statement(run.rdf_resource, schema.subjectOf, RDF::URI("#{run.rdf_seek_id}/crate/")))
+    assert_empty graph.query([run.rdf_resource, schema.instrument, nil]).to_a
+  end
+
   test "workflow run rdf is empty if its crate can't be read" do
     run = FactoryBot.create(:public_workflow_run)
     File.delete(run.content_blob.filepath)

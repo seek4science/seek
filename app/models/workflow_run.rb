@@ -8,8 +8,7 @@ class WorkflowRun < ApplicationRecord
   acts_as_asset
 
   validates :projects, presence: true, projects: { self: true }
-  validates :workflow, presence: true
-  validates :workflow_version, presence: true
+  validates :workflow_version, presence: true, if: :workflow
   validate :workflow_version_exists
   validates :content_blob, presence: true, on: :create
   validate :crate_describes_a_run, on: :create
@@ -107,8 +106,13 @@ class WorkflowRun < ApplicationRecord
     entity
   end
 
+  # The workflow that was run is optional. If it is given, the version defaults to its latest.
   def default_workflow_version
-    self.workflow_version ||= workflow&.latest_version&.version
+    if workflow
+      self.workflow_version ||= workflow.latest_version&.version
+    else
+      self.workflow_version = nil
+    end
   end
 
   # Title, description and license are taken from the crate if left blank. The run's times and status always are.

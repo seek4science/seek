@@ -82,9 +82,18 @@ class WorkflowRunTest < ActiveSupport::TestCase
     refute run.valid?
     run.projects = person.projects
 
+    # the workflow is optional
     run.workflow = nil
-    refute run.valid?
-    assert run.errors.added?(:workflow, :blank)
+    assert run.valid?
+  end
+
+  test 'a run without a workflow' do
+    run = FactoryBot.create(:workflow_run, workflow: nil, workflow_version: 3)
+    assert run.valid?
+    assert_nil run.workflow
+    assert_nil run.workflow_version
+    assert_nil run.workflow_version_object
+    assert_equal 'CompletedActionStatus', run.action_status
   end
 
   test 'workflow version defaults to the latest' do

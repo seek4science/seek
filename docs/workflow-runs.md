@@ -15,7 +15,8 @@ RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_
 - **A full asset without versions.** It uses `acts_as_asset`, so it has projects, a sharing policy, creators and a
   content blob holding the crate. A run records something that happened, so it is immutable and has no explicit
   versions. `Collection` and `Placeholder` are existing assets without versions.
-- **Linked to a workflow and a version.** The user chooses the workflow version, which defaults to the latest.
+- **Optionally linked to a workflow and a version.** A run can be registered without a workflow, for example when the
+  workflow isn't registered in SEEK. If one is chosen, the version defaults to the latest.
 - **Included in the first iteration:**
   - the web upload form and show page, with the run's details read from the crate;
   - the JSON API, for create and show;
@@ -70,7 +71,7 @@ end
 
 - **`workflow_version_object`** returns the `Workflow::Version` for `workflow_version`, and the validation checks
   that it exists.
-- **Viewing the workflow:** registering a run needs the user to be able to view the workflow version. A private
+- **Viewing the workflow:** registering a run against a workflow needs the user to be able to view the workflow. A private
   workflow's runs are not otherwise restricted. Their own policy decides who sees them.
 
 ### Workflow

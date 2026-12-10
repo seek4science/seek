@@ -150,6 +150,32 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_includes @workflow.reload.workflow_runs, run
   end
 
+  test 'create without a workflow' do
+    login_as(@person)
+
+    assert_difference('WorkflowRun.count', 1) do
+      post :create, params: { workflow_run: { workflow_id: '', workflow_version: '2',
+                                              project_ids: [@person.projects.first.id] },
+                              content_blobs: [crate_upload], policy_attributes: valid_sharing }
+    end
+
+    run = assigns(:workflow_run)
+    assert_redirected_to workflow_run_path(run)
+    assert_nil run.workflow
+    assert_nil run.workflow_version
+    assert_equal 'Run of Sort lines on input.txt', run.title
+  end
+
+  test 'show a run without a workflow' do
+    run = FactoryBot.create(:public_workflow_run, workflow: nil)
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select 'dd .none_text', text: 'None'
+    assert_select '#workflow-run-status .label-success', text: 'Completed'
+  end
+
   test 'create with a title' do
     login_as(@person)
 

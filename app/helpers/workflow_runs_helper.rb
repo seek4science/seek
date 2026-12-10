@@ -53,7 +53,8 @@ module WorkflowRunsHelper
   # A link to the version of the workflow that was run, if it can be seen.
   def workflow_run_workflow_link(run)
     workflow = run.workflow
-    return content_tag(:span, t('private_asset'), class: 'none_text') unless workflow&.can_view?
+    return content_tag(:span, 'None', class: 'none_text') unless workflow
+    return content_tag(:span, t('private_asset'), class: 'none_text') unless workflow.can_view?
 
     link_to("#{workflow.title} (version #{run.workflow_version})",
             workflow_path(workflow, version: run.workflow_version))
