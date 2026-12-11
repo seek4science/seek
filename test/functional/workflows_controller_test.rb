@@ -261,7 +261,7 @@ class WorkflowsControllerTest < ActionController::TestCase
 
     assert_response :success
     assert_select '#buttons' do
-      assert_select 'a', text: /Contact/, disbled: false, count: 1
+      assert_select "a[class='btn btn-default']", text: /Contact/, count: 1
     end
   end
 
@@ -273,7 +273,7 @@ class WorkflowsControllerTest < ActionController::TestCase
 
     assert_response :success
     assert_select '#buttons' do
-      assert_select 'a', text: /Contact/, disbled: true, count: 1
+      assert_select "a[class='btn btn-default disabled']", text: /Contact/, count: 1
     end
   end
 
