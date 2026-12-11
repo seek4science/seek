@@ -270,24 +270,46 @@ class GitWorkflowRoCrateApiTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'creating a version adds an activity log entry' do
+    workflow = FactoryBot.create(:ro_crate_git_workflow, source_link_url: 'https://example.com/my-workflow', contributor: current_person)
+
+    assert_difference('ActivityLog.count', 1) do
+      post submit_workflows_path, params: {
+        ro_crate: fixture_file_upload('workflows/ro-crate-with-id.crate.zip'),
+        workflow: {
+          project_ids: [@project.id]
+        }
+      }, headers: { 'Authorization' => write_access_auth }
+    end
+
+    assert_response :success
+
+    al = ActivityLog.last
+    assert_equal 'update', al.action
+    assert_equal workflow, al.activity_loggable
+    assert_equal 'workflows', al.controller_name
+  end
+
   test 'duplicate version ignored when submitting RO-Crate' do
     workflow = FactoryBot.create(:local_git_workflow, source_link_url: 'https://example.com/my-workflow', contributor: current_person)
     disable_authorization_checks { workflow.git_version.update!(name: '1.0.0') }
 
-    assert_no_difference('Workflow.count') do
-      assert_no_difference('Git::Version.count') do
-        post submit_workflows_path, params: {
-          ro_crate: fixture_file_upload('workflows/ro-crate-with-id.crate.zip'),
-          workflow: {
-            project_ids: [@project.id]
-          }
-        }, headers: { 'Authorization' => write_access_auth }
+    assert_no_difference('ActivityLog.count') do
+      assert_no_difference('Workflow.count') do
+        assert_no_difference('Git::Version.count') do
+          post submit_workflows_path, params: {
+            ro_crate: fixture_file_upload('workflows/ro-crate-with-id.crate.zip'),
+            workflow: {
+              project_ids: [@project.id]
+            }
+          }, headers: { 'Authorization' => write_access_auth }
 
-        assert_response :success
-        assert_equal 'Galaxy', assigns(:workflow).workflow_class.title
-        assert_equal 'Concat two files', assigns(:workflow).title
-        assert assigns(:workflow).git_version.total_size > 100
-        assert_equal 'concat_two_files.ga', assigns(:workflow).ro_crate.main_workflow.id
+          assert_response :success
+          assert_equal 'Galaxy', assigns(:workflow).workflow_class.title
+          assert_equal 'Concat two files', assigns(:workflow).title
+          assert assigns(:workflow).git_version.total_size > 100
+          assert_equal 'concat_two_files.ga', assigns(:workflow).ro_crate.main_workflow.id
+        end
       end
     end
   end
