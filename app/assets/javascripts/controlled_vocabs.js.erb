@@ -76,6 +76,62 @@ CVTerms = {
     init: function () {
         CVTerms.bindEvents();
     },
+    loadOntologyChoices: function (sourceUrl, clearSelection) {
+        var ontologySelect = $j('select#sample_controlled_vocab_source_ontology');
+        var selectedValue = clearSelection ? null : ontologySelect.val();
+        var selectedText = selectedValue ? ontologySelect.find(':selected').text() : '';
+
+        if (clearSelection) {
+            ontologySelect.val(null).trigger('change');
+            $j('#sample_controlled_vocab_ols_root_term_uris').val('');
+        }
+
+        if (ontologySelect.data('select2')) {
+            ontologySelect.select2('destroy');
+        }
+        ontologySelect.empty().append(new Option('', '', false, false));
+        if (selectedValue) {
+            ontologySelect.append(new Option(selectedText || selectedValue, selectedValue, true, true));
+        }
+        ontologySelect.attr('data-typeahead-local-values', '[]');
+        ontologySelect.removeData();
+        ObjectsInput.init({ item: ontologySelect });
+
+        $j.getJSON('<%= ols_ontology_choices_sample_controlled_vocabs_path %>', { ols_source_url: sourceUrl })
+            .done(function (choices) {
+                if (sourceUrl !== $j('select#sample_controlled_vocab_ols_source_url').val()) {
+                    return;
+                }
+                var previousValue = clearSelection ? null : selectedValue;
+                var previousText = selectedText;
+                if (ontologySelect.data('select2')) {
+                    ontologySelect.select2('destroy');
+                }
+                ontologySelect.empty().append(new Option('', '', false, false));
+                choices.forEach(function (choice) {
+                    ontologySelect.append(new Option(choice.text, choice.id, false, choice.id == previousValue));
+                    if (choice.id == previousValue) {
+                        previousText = choice.text;
+                    }
+                });
+                if (previousValue && !choices.some(function (choice) { return choice.id == previousValue; })) {
+                    ontologySelect.append(new Option(previousText || previousValue, previousValue, true, true));
+                }
+                ontologySelect.attr('data-typeahead-local-values', JSON.stringify(choices));
+                ontologySelect.removeData();
+                ObjectsInput.init({ item: ontologySelect });
+                ontologySelect.val(previousValue).trigger('change');
+                $j('#fetch-error-message').hide();
+            })
+            .fail(function (response) {
+                if (sourceUrl !== $j('select#sample_controlled_vocab_ols_source_url').val()) {
+                    return;
+                }
+                var message = response.responseJSON && response.responseJSON.error;
+                var fallbackMessage = 'Unable to load ontologies from the selected OLS source.';
+                $j('#fetch-error-message').text(message || fallbackMessage).show();
+            });
+    },
     // handles the behaviour of clicking to remove a term from the rows, either marking for delete or removing immediately
     removeTerm: function () {
         var row = $j(this).parents('.sample-cv-term');
@@ -137,6 +193,7 @@ CVTerms = {
             dataType: "html",
             data: {
                 source_ontology_id: $j('select#sample_controlled_vocab_source_ontology').val(),
+                ols_source_url: $j('select#sample_controlled_vocab_ols_source_url').val(),
                 root_uris: $j('#sample_controlled_vocab_ols_root_term_uris').val(),
                 include_root_term: $j('#include_root_term:checked').val()
             },
@@ -176,6 +233,10 @@ CVTerms = {
 
         $j('#new-terms').on('change', '.destroy-attribute', CVTerms.removeTerm);
 
+        $j('select#sample_controlled_vocab_ols_source_url').on('change', function () {
+            CVTerms.loadOntologyChoices(this.value, true);
+        });
+
         $j('select#sample_controlled_vocab_source_ontology').on('change', function () {
             var selected = this.selectedOptions[0];
             if (selected.value == "") {
@@ -185,7 +246,8 @@ CVTerms = {
                 $j('#ontology-root-uri').show();
                 var link = $j('a#selected-ols-link');
                 link.text(selected.text);
-                link.attr('href', '<%= Ebi::OlsClient::ROOT_URL %>/ontologies/' + selected.value);
+                var sourceUrl = $j('select#sample_controlled_vocab_ols_source_url').val();
+                link.attr('href', sourceUrl + '/ontologies/' + selected.value);
             }
         });
 
@@ -199,5 +261,6 @@ CVTerms = {
 
         //make sure the page is updated if there is already an ontology
         $j('select#sample_controlled_vocab_source_ontology').change();
+        CVTerms.loadOntologyChoices($j('select#sample_controlled_vocab_ols_source_url').val(), false);
     }
 };

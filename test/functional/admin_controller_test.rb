@@ -54,6 +54,23 @@ class AdminControllerTest < ActionController::TestCase
     assert_response :success
   end
 
+  test 'update OLS sources' do
+    sources = "EBI OLS4 | https://www.ebi.ac.uk/ols4\nLocal OLS | http://ols.local/ols4"
+    with_config_value(:ols_sources, Ebi::OlsClient::ROOT_URL) do
+      post :update_features_enabled, params: { ols_sources: sources }
+      assert_equal sources, Seek::Config.ols_sources
+    end
+  end
+
+  test 'reject invalid OLS source settings' do
+    with_config_value(:ols_sources, "EBI OLS4 | #{Ebi::OlsClient::ROOT_URL}") do
+      post :update_features_enabled, params: { ols_sources: 'Local OLS | javascript:alert(1)' }
+      assert_equal "EBI OLS4 | #{Ebi::OlsClient::ROOT_URL}", Seek::Config.ols_sources
+      assert_redirected_to features_enabled_admin_path
+      assert flash[:error]
+    end
+  end
+
   test 'should show pagination' do
     get :pagination
     assert_response :success
