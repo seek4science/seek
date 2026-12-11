@@ -45,7 +45,7 @@
   <% elsif log = request_contact_pending?(resource) %>
     <%= button_link_to("Request Contact", "message", '#',
                        disabled_reason: "A recent request was made, and cannot be made again for another #{log.hours_until_next_allowed_str}") -%>
-  <% elsif !logged_in_and_registered? %>
+  <% elsif Seek::Config.email_enabled && !logged_in_and_registered? %>
     <%= button_link_to("Request Contact", "message", '#',
                        disabled_reason: "Log in to be able to contact the authors") -%>
   <% end -%>
