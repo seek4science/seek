@@ -254,6 +254,29 @@ class WorkflowsControllerTest < ActionController::TestCase
     assert_equal 'CC-BY-SA-4.0', assigns(:workflow).license
   end
 
+  test 'should show request contact button' do
+    workflow = FactoryBot.create :workflow, policy: FactoryBot.create(:public_policy)
+
+    get :show, params: { id: workflow }
+
+    assert_response :success
+    assert_select '#buttons' do
+      assert_select "a[class='btn btn-default']", text: /Contact/, count: 1
+    end
+  end
+
+  test 'should show request contact button disabled if not logged in' do
+    workflow = FactoryBot.create :workflow, policy: FactoryBot.create(:public_policy)
+
+    logout
+    get :show, params: { id: workflow }
+
+    assert_response :success
+    assert_select '#buttons' do
+      assert_select "a[class='btn btn-default disabled']", text: /Contact/, count: 1
+    end
+  end
+
   test 'programme workflows through nested routing' do
     assert_routing 'programmes/2/workflows', controller: 'workflows', action: 'index', programme_id: '2'
     programme = FactoryBot.create(:programme, projects: [@project])
