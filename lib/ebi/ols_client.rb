@@ -71,7 +71,15 @@ module Ebi
 
       ontology_list = begin
         Rails.cache.fetch("ols_ontology_options_#{Digest::SHA256.hexdigest(base_url)}", expires_in: 7.days) do
-          JSON.parse(RestClient.get("#{base_url}/api/ontologies?size=1000", accept: :json))
+          url = "#{base_url}/api/ontologies?size=500"
+          ontologies = []
+          loop do
+            response = JSON.parse(RestClient.get(url, accept: :json))
+            ontologies += response.dig('_embedded', 'ontologies') || []
+            url = response.dig('_links', 'next', 'href')
+            break unless url
+          end
+          { '_embedded' => { 'ontologies' => ontologies } }
         end
       rescue RestClient::Exception, JSON::ParserError, SocketError, SystemCallError, Timeout::Error,
              OpenSSL::SSL::SSLError
