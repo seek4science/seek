@@ -153,13 +153,29 @@ section 1), or as their own PR if not.
   item from `CollectionItem` after commit, in the same way as `GroupMembership` and `Annotation`, with
   `refresh_dependents: false`. This only matters for Schema.org: collections have no JERM RDF.
 - **Wrap RO-Crate generation in error handling,** and consider caching each frozen version's crate.
-- **Rename `Workflow#ro_crate_metadata`** (for example to `ro_crate_metadata_jsonld`). It returns a
-  JSON-LD string, but `Project#ro_crate_metadata` and `Person#ro_crate_metadata` return Hash
-  fragments.
+- **Rename `Workflow#ro_crate_metadata` and `WorkflowRun#ro_crate_metadata`** together (for example to
+  `ro_crate_metadata_jsonld`), along with their mapping rows. They return a JSON-LD string, but
+  `Project#ro_crate_metadata` and `Person#ro_crate_metadata` return Hash fragments.
 - **Remove leftovers:**
   - the commented-out code in `to_rdf_graph`;
   - the debugging `pp person.to_rdf` in `rdf_triple_store_test.rb`;
   - the `Test is missing assertions` warning from `test_send_schema_to_store`.
+
+### Workflow runs
+
+Workflow runs are on the `wrroc-mc-hack` branch, built on this one (see [`workflow-runs.md`](workflow-runs.md) and
+[Workflow runs](schema-kg-work.md#workflow-runs) in `schema-kg-work.md`). Their RDF only comes from their crate, so
+they belong with the Schema.org profile. Before they go to `main`:
+
+- **Finish the plan's remaining steps:** search and filters, and registering the run's files as DataFiles. The
+  JSON API is an optional last step.
+- **Confirm the licence of the Workflow Run RO-Crate terms context** in `lib/seek/rdf/json_ld_contexts/`. The
+  repository it comes from has no licence file.
+- **Decide on the Bioschemas IRIs in uploaded run crates.** They use the RO-Crate 1.1 context's IRIs, directly under
+  `https://bioschemas.org/`, rather than SEEK's `https://bioschemas.org/terms/`. They could be rewritten in the RDF
+  copy.
+- **With profiles:** a run has no JERM RDF, so with only `jerm` active it should not be RDF capable. Its
+  `rdf_from_ro_crate?` should then depend on the `schema` profile being active.
 
 ## 3. JERM, Schema.org, or both, through the CSV mappings
 
@@ -190,8 +206,9 @@ jerm,*,additional_triples,nil,g,,
 jerm,*,extended_metadata_statements,nil,g,,
 jerm,Sample,sample_metadata_statements,nil,g,,
 jerm,DataFile,rightfield_statements,nil,g,,
-schema,*,to_schema_ld,nil,j,,
+schema,*,schema_org_json_ld_for_rdf,nil,j,,
 schema,Workflow,ro_crate_metadata_jsonld,nil,j,,
+schema,WorkflowRun,ro_crate_metadata_jsonld,nil,j,,
 schema,Institution,ror_json_ld,nil,j,,
 *,Person,mbox_sha1sum,RDF::Vocab::FOAF.mbox_sha1sum,l,,
 ```

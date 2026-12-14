@@ -5,8 +5,8 @@ Branch: `wrroc-mc-hack`, from `schema-knowledge-graph-messing` at `8360b8b105`. 
 ## 1. Summary
 
 A **WorkflowRun** is a new resource that records one execution of a Workflow. It is registered by uploading a
-[Workflow Run RO-Crate](https://www.researchobject.org/workflow-run-crate/) (WRROC), and linked to an existing
-Workflow and one of its versions. The crate's metadata goes into the knowledge graph, in the same way a workflow's
+[Workflow Run RO-Crate](https://www.researchobject.org/workflow-run-crate/) (WRROC), and optionally linked to an
+existing Workflow and one of its versions. The crate's metadata goes into the knowledge graph, in the same way a workflow's
 RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_crate_metadata,nil,j` row in
 `lib/seek/rdf/rdf_mappings.csv`). For background on that work, see [`schema-kg-work.md`](schema-kg-work.md).
 
@@ -19,7 +19,7 @@ RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_
   workflow isn't registered in SEEK. If one is chosen, the version defaults to the latest.
 - **Included in the first iteration:**
   - the web upload form and show page, with the run's details read from the crate;
-  - the JSON API, for create and show;
+  - the JSON API, for create and show, as an optional last step;
   - Solr search and filters;
   - RDF from the crate's metadata.
 - **No Schema.org description for now.** The run has no Bioschemas decorator and isn't added to
@@ -78,9 +78,8 @@ end
 
 - **Association:** add `has_many :workflow_runs` to `app/models/workflow.rb`, alongside the associations at lines
   24-29.
-- **Deleting a workflow:** the recommendation is that runs stop it being deleted, through `state_allows_delete?`, in
-  the same way as an Assay with linked samples. The alternative is to destroy the runs with the workflow. See the
-  [open questions](#9-open-questions).
+- **Deleting a workflow:** its runs stop it being deleted, through `state_allows_delete?`, in the same way as an
+  Assay with linked samples. The alternative was to destroy the runs with the workflow.
 
 ## 3. Reading the crate
 
@@ -222,7 +221,9 @@ Runs need workflows, so they are only enabled when `workflows_enabled` is too.
 Update the expected type lists in `test/unit/util_test.rb`, and check the internationalization, index table column,
 filterer and dashboard stats tests.
 
-## 6. JSON API
+## 6. JSON API (optional)
+
+This is the last step, and optional: runs can be registered and used through the web pages without it.
 
 - **`POST /workflow_runs`:** multipart. The `ro_crate` part is the crate. The `data` part is the usual JSON:API
   document, giving the workflow (as a relationship), the `workflow_version`, projects and policy, and optionally the
@@ -236,26 +237,31 @@ filterer and dashboard stats tests.
 
 ## 7. RDF and the knowledge graph
 
+> **Status: done** in step 4 (`9fe163de26`), with the project links and example queries added in `d6bf121f19`.
+
 ### The mapping
 
-Add a row to `lib/seek/rdf/rdf_mappings.csv`:
+A row in `lib/seek/rdf/rdf_mappings.csv`:
 
 ```csv
-WorkflowRun,ro_crate_metadata_jsonld,nil,j,,
+WorkflowRun,ro_crate_metadata,nil,j,,
 ```
 
-`WorkflowRun#ro_crate_metadata_jsonld` returns the uploaded crate's `ro-crate-metadata.json`. The only change is an
-added `@base` of `<run url>/crate/`, in the same way as `Workflow#ro_crate_metadata` (`app/models/workflow.rb`,
-line 209). Relative `@id`s such as `#run-1` or `outputs/result.txt` become `<run url>/crate/#run-1` and so on, so
-they are unique to the run. Absolute `@id`s, such as an ORCID or a profile IRI, are shared with other items, which
-the per-item named graphs already handle.
+`WorkflowRun#ro_crate_metadata` returns the uploaded crate's `ro-crate-metadata.json`, with two changes:
 
-The method is named `ro_crate_metadata_jsonld`, not `ro_crate_metadata`, so as not to repeat the naming clash in
-[problem 6](schema-kg-work.md#6-minor-the-csv-mapping-is-now-vestigial). `Workflow#ro_crate_metadata` should be
-renamed to match.
+- an added `@base` of `<run url>/crate/`, in the same way as `Workflow#ro_crate_metadata`. Relative `@id`s such as
+  `#run-1` or `outputs/result.txt` become `<run url>/crate/#run-1` and so on, so they are unique to the run.
+  Absolute `@id`s, such as an ORCID, a profile IRI or a file's URL, are shared with other items, which the per-item
+  named graphs already handle;
+- an added entity for the run itself, with the [linking statements](#linking-the-run-into-the-graph).
 
-Unlike a workflow, the crate is read as uploaded and never regenerated, so it is cheap to produce. It can be cached
-against the content blob.
+The method has the same name as the workflow's, to match its mapping row. Both return a JSON-LD string, while
+`Project#ro_crate_metadata` and `Person#ro_crate_metadata` return Hash fragments, so the naming clash in
+[problem 6](schema-kg-work.md#6-minor-the-csv-mapping-is-now-vestigial) now covers both. A rename should do both
+together.
+
+Unlike a workflow, the crate is read as uploaded and never regenerated, so it is cheap to produce. Only its metadata
+file is read from the zip.
 
 ### RDF capable types
 
@@ -272,8 +278,8 @@ def self.rdf_capable_types
 end
 ```
 
-`rdf_from_ro_crate?` is a class method that is `false` by default and `true` for WorkflowRun. Everything that
-follows from this list then covers runs:
+`rdf_from_ro_crate?` is a class method that is `false` by default (`lib/seek/rdf/rdf_generation.rb`) and `true`
+for WorkflowRun. Everything that follows from this list then covers runs:
 
 - `rdf_supported?`;
 - `.rdf` responses and FAIR Signposting;
@@ -281,8 +287,8 @@ follows from this list then covers runs:
 
 ### The `*,to_schema_ld` row
 
-This row would call `to_schema_ld` on a run, which raises `UnsupportedTypeException`. Change the row to a method
-that returns `nil` when `schema_org_supported?` is false. For example:
+This row would call `to_schema_ld` on a run, which raises `UnsupportedTypeException`. The row now calls a method
+that returns `nil` when `schema_org_supported?` is false:
 
 ```csv
 *,schema_org_json_ld_for_rdf,nil,j,,
@@ -295,18 +301,23 @@ This also deals with `Git::Version`, mentioned in problem 6.
 Without Schema.org, no statement in the crate has the run's own IRI as its subject. The crate's statements would be
 disconnected from the run, as a workflow's crate is ([problem 5](schema-kg-work.md#5-major-workflow-ro-crate-generation-is-heavy-and-unguarded)).
 
-The proposal is to add these statements to the RDF copy only. Every IRI in them is a SEEK URL, the same IRI SEEK
+These statements are added to the RDF copy of the crate only. Every IRI in them is a SEEK URL, the same IRI SEEK
 uses as the item's `@id` and as its subject in the graph (`rdf_resource`, which is the item's `polymorphic_url`):
 
 ```turtle
 <https://seek.example.org/workflow_runs/5>
     schema:subjectOf  <https://seek.example.org/workflow_runs/5/crate/> ;
+    schema:producer   <https://seek.example.org/projects/2> ;
     schema:instrument <https://seek.example.org/workflows/12> ,
                       <https://seek.example.org/workflows/12?version=3> .
 ```
 
+The predicates are given as full IRIs, so they don't depend on the crate's context.
+
 - **`schema:subjectOf <run url>/crate/`** links the run to the crate's root entity. The crate's `./` resolves to
-  this IRI through the `@base` added by `ro_crate_metadata_jsonld`.
+  this IRI through the `@base` added by `ro_crate_metadata`.
+- **`schema:producer <project url>`**, for each of the run's projects. It is the predicate other assets use for
+  their projects in their Schema.org descriptions. Projects are always public, so this isn't limited.
 - **`schema:instrument <workflow url>`** links the run to the workflow. `instrument` is the term WRROC uses on the
   `CreateAction` for the workflow that was run. The crate's own `instrument` points to the crate's copy of the
   workflow, under `<run url>/crate/`, not to SEEK's, so this statement is the only link to SEEK's workflow. It uses
@@ -318,6 +329,10 @@ uses as the item's `@id` and as its subject in the graph (`rdf_resource`, which 
   a workflow's statements describe its latest version under the unversioned IRI. It becomes useful if versions get
   their own statements later. The alternative is a literal, `<run> schema:version 3`, which says less.
 
+The workflow is optional, and the two `instrument` statements are only added when the run has a workflow and that
+workflow is public, as with the related items in the Schema.org descriptions. A private workflow's IRI isn't
+published in the graph.
+
 `schema:isBasedOn` is not used, as a workflow's JSON-LD already uses it for the previous version
 (`previous_version_url` in `lib/seek/bio_schema/resource_decorators/creative_work.rb`).
 
@@ -326,15 +341,32 @@ only be found through the crate's root entity, and nothing links the run to SEEK
 
 ### The WRROC context
 
-Run crates use `https://w3id.org/ro/terms/workflow-run/context` alongside the RO-Crate context. To stop RDF
-generation fetching it, add it to `Seek::Rdf::JSONLdContexts::CONTEXTS` (`lib/seek/rdf/json_ld_contexts.rb`), with
-the context file in `lib/seek/rdf/json_ld_contexts/`. Check its licence first. Any other remote context a crate
-names would still be fetched. An option is to reject crates whose contexts aren't preloaded, or to drop those
-contexts and log a warning.
+Run crates use `https://w3id.org/ro/terms/workflow-run/context` alongside the RO-Crate context. It is in
+`Seek::Rdf::JSONLdContexts::CONTEXTS` (`lib/seek/rdf/json_ld_contexts.rb`), with the context file
+`lib/seek/rdf/json_ld_contexts/workflow-run.jsonld`, so RDF generation never fetches it. It was copied from that
+URL; it maps 16 terms into `https://w3id.org/ro/terms/workflow-run#`.
+
+The [ro-terms repository](https://github.com/ResearchObject/ro-terms) it comes from has no licence file, so the
+licence of the context file is unclear. It should be confirmed with its maintainers before release.
+
+Any other remote context a crate names would still be fetched. An option is to reject crates whose contexts aren't
+preloaded, or to drop those contexts and log a warning.
+
+### Bioschemas IRIs in run crates
+
+Run crates are stored as uploaded, and most use the RO-Crate 1.1 context. It maps the Bioschemas terms to IRIs
+directly under `https://bioschemas.org/`, for example `https://bioschemas.org/ComputationalWorkflow` and
+`https://bioschemas.org/ComputationalWorkflow#input`. SEEK's own output, and the RO-Crates it generates for
+workflows, use `https://bioschemas.org/terms/`. So the crate's copy of the workflow, and its formal parameters,
+don't match the types of SEEK's workflows in queries. The [linking
+statements](#linking-the-run-into-the-graph) avoid relying on this, as they point at SEEK's workflow directly.
+
+Workflow crates had the same mismatch, fixed by adding the Bioschemas terms to the crate's context when SEEK
+regenerates it. Run crates aren't regenerated, so a fix would rewrite their context in the RDF copy only.
 
 ### Errors
 
-Wrap the crate parsing in `ro_crate_metadata_jsonld`, so that a crate that can't be read is logged and gives no
+The crate parsing in `ro_crate_metadata` is wrapped, so a crate that can't be read is logged and gives no
 statements, rather than failing `RdfGenerationJob`. The same is still to do for workflows (problem 5).
 
 ### Privacy
@@ -343,9 +375,19 @@ A run crate can contain local file paths, host names, parameter values and names
 public graph only when the run is public, following the graph selection in `RdfRepository`. The upload form should
 say that the crate's contents are published with the run.
 
-### Example query
+### Example queries
 
-Add a query to `config/sparql_queries.yml`: the runs of a workflow, with their status, start and end times.
+In `config/sparql_queries.yml`, each with a test in `test/integration/sparql_queries_test.rb`:
+
+- **List workflow runs** (`schema_workflow_runs`): each run, with the workflow and version that was run, its status,
+  and when it started and ended.
+- **List workflow runs with their workflows and projects** (`schema_workflow_runs_by_project`).
+- **List the inputs and outputs of workflow runs** (`schema_workflow_run_inputs_outputs`): the files and folders,
+  with their URLs, and the parameter values. A file's URL is its `contentUrl` or `url`, otherwise its own IRI,
+  unless that is inside the crate.
+- **List all Workflow Run RO-Crates** (`schema_workflow_run_crates`): crates that conform to a Process, Workflow or
+  Provenance Run Crate profile, with the run they describe, their main workflow and their profiles. This doesn't
+  depend on the linking statements, so it would also find run crates from elsewhere.
 
 ## 8. Test fixtures
 
@@ -362,9 +404,13 @@ and output files are referenced by `https://example.com/data/` URLs, and not inc
 
 ## 9. Open questions
 
-- Should a workflow's runs block deleting it, or be deleted with it?
 - Are the linking statements in [section 7](#linking-the-run-into-the-graph) acceptable while runs have no
-  Schema.org description?
+  Schema.org description? They now also include `schema:producer` for the run's projects.
+- What is the licence of the WRROC context file ([section 7](#the-wrroc-context))?
+- Should the Bioschemas IRIs of uploaded run crates be rewritten to SEEK's in the RDF ([section
+  7](#bioschemas-iris-in-run-crates))?
+- Should the run page name other versions of the WRROC profiles? It names the 0.5 profiles; crates from other tools
+  may declare earlier versions, such as 0.1.
 - When a run's file is already registered as a DataFile, should it be matched by URL alone, or also by checksum?
 - Should a DataFile registered from a run be fetched and cached, or stay a link to the URL?
 - Should a workflow's own JSON-LD list its runs, for example as `subjectOf`?
@@ -372,25 +418,27 @@ and output files are referenced by `https://example.com/data/` URLs, and not inc
 
 ## 10. Implementation steps
 
-Each step is reviewed before the next.
+Each step is reviewed before the next. Steps 1 to 5 are done.
 
 1. **Model:** the migration, model, factories, feature flag and type registration (section 5). Unit tests.
-2. **Crate reading:** the extractor and validation, with the fixtures. Unit tests.
+   Done in `a4d9a821b7`.
+2. **Crate reading:** the extractor and validation, with the fixtures. Unit tests. Done in `dd9e544709`.
 3. **Web UI:** the controller, routes, upload form, show page, the "Register run" button and related items.
-   Functional tests.
-4. **RDF:**
-   - the mapping row and `ro_crate_metadata_jsonld`;
+   Functional tests. Done in `97ef214001`.
+4. **RDF:** done in `9fe163de26`.
+   - the mapping row and `ro_crate_metadata`;
    - the `rdf_capable_types` change and the `to_schema_ld` guard;
    - the WRROC context;
    - the linking statements and error handling;
    - unit and triple store tests, and the example query.
-5. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md).
+5. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md). Done.
 6. **Search and filters.**
-7. **JSON API:** the serializer, API actions and OpenAPI docs. Integration tests.
-8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
-   search and the JSON API.
-9. **DataFiles:** register the run's input and output files as DataFiles ([section
+7. **DataFiles:** register the run's input and output files as DataFiles ([section
    11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests.
+8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
+   search and the DataFiles.
+9. **JSON API (optional):** the serializer, API actions and OpenAPI docs ([section 6](#6-json-api-optional)).
+   Integration tests, and a note in the docs.
 
 ## 11. Registering the run's files as DataFiles
 

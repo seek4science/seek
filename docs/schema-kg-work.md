@@ -165,7 +165,8 @@ example by tracking subjects, or deleting by `prov`/`dct:source` provenance).
 > `lib/seek/rdf/json_ld_contexts/`, and `Seek::Rdf::JSONLdContexts.preload` registers them with
 > `JSON::LD::Context.add_preloaded` at boot, so they are never fetched. The VCR cassette is gone. A test checks that
 > each context resolves while WebMock blocks HTTP. A crate declaring a newer RO-Crate version would still be fetched
-> until its context is added.
+> until its context is added. The Workflow Run RO-Crate terms context is preloaded too, for workflow runs (see
+> [Workflow runs](#workflow-runs)); its licence is unclear.
 
 The RO-Crate `@context` is a remote URL (`https://w3id.org/ro/crate/1.1/context`, a 302 redirect
 to researchobject.org). The JSON-LD reader fetches it every time it parses. That is why the test
@@ -187,7 +188,10 @@ Preload the context with `JSON::LD::Context.add_preloaded`, ship the context fil
 >   regeneration, as the uploaded crate is opened and then merged.
 > - The proposed fix for the disconnected nodes (the last point) is to add
 >   `<workflow> schema:workExample <…/crate/main-workflow-file>` and `<workflow> schema:subjectOf <…/crate/>` to the
->   RDF copy of the crate only, in `Workflow#ro_crate_metadata`. This hasn't been implemented.
+>   RDF copy of the crate only, in `Workflow#ro_crate_metadata`. This hasn't been implemented for workflows. Workflow
+>   runs do the same, with `schema:subjectOf` (see [Workflow runs](#workflow-runs)).
+> - Workflow runs wrap the reading of their crate, so a crate that can't be read gives no statements rather than
+>   failing the job. Workflows still don't.
 
 - `latest_version.ro_crate.metadata` builds the full RO-Crate model, including walking the git
   tree, on every RDF regeneration. RDF regeneration happens on every save and for dependents.
@@ -203,10 +207,16 @@ Preload the context with `JSON::LD::Context.add_preloaded`, ship the context fil
 
 ### 6. Minor: the CSV mapping is now vestigial
 
-> **Status: still open, with a different direction proposed.** There are now four rows: an
-> `Institution,ror_json_ld,nil,j` row was added for the ROR enrichment (`e4c0875e1d`). Rather than replace the
-> CSV with an explicit method, [`next-steps.md`](next-steps.md) proposes keeping it and adding a `profile` column,
-> so that the JERM and Schema.org mappings can live side by side and be chosen by a setting.
+> **Status: still open, with a different direction proposed.** There are now five rows: an
+> `Institution,ror_json_ld,nil,j` row was added for the ROR enrichment (`e4c0875e1d`), and a
+> `WorkflowRun,ro_crate_metadata,nil,j` row for workflow runs (see [Workflow runs](#workflow-runs)). Rather than
+> replace the CSV with an explicit method, [`next-steps.md`](next-steps.md) proposes keeping it and adding a
+> `profile` column, so that the JERM and Schema.org mappings can live side by side and be chosen by a setting.
+>
+> Two of the points below have changed. The `*` row now calls `schema_org_json_ld_for_rdf`, which gives nothing
+> for types without a Schema.org description, so it no longer matches `to_schema_ld` on types like `Git::Version`.
+> And `WorkflowRun#ro_crate_metadata` returns a JSON-LD string like the workflow's, so the naming clash now covers
+> both; a rename should do both together.
 
 With three rows, two of which ignore the `property` column (`nil`) and the subject, the CSV plus
 `eval` machinery adds indirection without benefit. An explicit method would be clearer, for
@@ -323,6 +333,36 @@ All on this branch, in order. Most commits carry `[skip ci]`.
   Blank SEEK values never replace uploaded ones, and `@id`, `@type`, `image` and `subjectOf` are never replaced.
   With the replace strategies, uploaded entities that nothing refers to any more are removed. Workflows uploaded
   as plain files, and basic crates, still only get missing values added, as before.
+
+### Workflow runs
+
+On the `wrroc-mc-hack` branch, from `8360b8b105`. The plan, and what is still to do, is in
+[`workflow-runs.md`](workflow-runs.md).
+
+- **The WorkflowRun type** (`a4d9a821b7`, `dd9e544709`, `97ef214001`): an asset without versions, registered by
+  uploading a [Workflow Run RO-Crate](https://www.researchobject.org/workflow-run-crate/), and optionally linked to
+  a workflow and version (`7475735323`). Its title, times, status, agent, inputs and outputs are read from the
+  crate, and shown on its page.
+- **RDF from the crate** (`9fe163de26`): a `WorkflowRun,ro_crate_metadata,nil,j` row sends the crate's metadata to
+  the knowledge graph, with its relative IRIs resolved against `<run url>/crate/`. Runs have no Schema.org
+  description. To make them RDF capable without one:
+  - `Seek::Util.rdf_capable_types` also includes types whose RDF comes from an RO-Crate (`rdf_from_ro_crate?`);
+  - the `*` row now calls `schema_org_json_ld_for_rdf`, which gives nothing for types without a Schema.org
+    description, rather than `to_schema_ld`, which raises.
+- **Linking statements:** the run's RDF says it is `schema:subjectOf` its crate's root, `schema:producer` of each of
+  its projects (`d6bf121f19`), and that its `schema:instrument` is the workflow and the workflow's version IRI, when
+  the workflow is public. Without these, the crate's statements would be disconnected from the run, as a workflow's
+  are (problem 5).
+- **The Workflow Run RO-Crate terms context** is preloaded, so it is never fetched. The repository it comes from
+  has no licence file, so its licence needs confirming.
+- **Errors:** a crate that can't be read is logged and gives no statements, rather than failing the RDF job.
+- **Bioschemas IRIs:** run crates are stored as uploaded. Most use the RO-Crate 1.1 context, which maps
+  `ComputationalWorkflow` and `FormalParameter` to IRIs directly under `https://bioschemas.org/`, not SEEK's
+  `https://bioschemas.org/terms/`. So the crate's copy of the workflow doesn't match SEEK's workflows by type. The
+  linking statements point at SEEK's workflow directly, so queries don't rely on it.
+- **Example queries** (`9fe163de26`, `d6bf121f19`): workflow runs with their workflow, version, status and times;
+  workflow runs with their workflows and projects; the inputs and outputs of runs, with their URLs and values; and
+  all Workflow Run RO-Crates, with their profiles.
 
 ### SPARQL UI
 
