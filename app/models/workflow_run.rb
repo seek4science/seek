@@ -5,7 +5,44 @@ class WorkflowRun < ApplicationRecord
 
   SCHEMA_ORG = 'https://schema.org/'.freeze
 
+  # The run's action statuses, from Schema.org, with a label and a Bootstrap style for each.
+  ACTION_STATUSES = {
+    'CompletedActionStatus' => %w[Completed success],
+    'FailedActionStatus' => %w[Failed danger],
+    'ActiveActionStatus' => %w[Running info],
+    'PotentialActionStatus' => %w[Planned default]
+  }.freeze
+
   acts_as_asset
+
+  # The workflow and other details of the run from its crate. Only a public workflow's title is indexed, so that a
+  # search can't find runs by the title of a workflow the searcher can't see.
+  searchable(auto_index: false) do
+    text :workflow_title do
+      workflow.title if workflow&.can_view?(nil)
+    end
+    text :run_details do
+      run_search_terms
+    end
+  end
+
+  has_filter workflow: Seek::Filtering::Filter.new(
+    value_field: 'workflow_runs.workflow_id',
+    # a workflow the user can't see is labelled as private
+    label_mapping: lambda { |ids|
+      workflows = Workflow.where(id: ids).index_by(&:id)
+      ids.map do |id|
+        workflow = workflows[id.to_i]
+        workflow&.can_view? ? workflow.title : I18n.t('private_asset')
+      end
+    }
+  )
+  has_filter status: Seek::Filtering::Filter.new(
+    value_field: 'workflow_runs.action_status',
+    label_mapping: ->(statuses) { statuses.map { |status| ACTION_STATUSES[status]&.first || status } }
+  )
+  has_filter started_at: Seek::Filtering::DateFilter.new(field: :started_at,
+                                                         presets: [24.hours, 1.week, 1.month, 1.year, 5.years])
 
   validates :projects, presence: true, projects: { self: true }
   validates :workflow_version, presence: true, if: :workflow
@@ -85,6 +122,20 @@ class WorkflowRun < ApplicationRecord
   rescue Seek::WorkflowRunExtractor::Error, JSON::ParserError => e
     Rails.logger.error("Unable to read the RO-Crate of #{self.class.name} #{id} for its RDF: #{e.message}")
     nil
+  end
+
+  # The text a run can be found by, from its crate: the agent, the crate's workflow, and the names, parameters, URLs
+  # and text values of the inputs and outputs, and any error.
+  def run_search_terms
+    details = run_details
+    return [] if details.blank?
+
+    items = details[:inputs] + details[:outputs]
+    terms = [details.dig(:agent, :name), details.dig(:instrument, :name), details[:error_message]]
+    terms += items.flat_map do |item|
+      [item[:name], item[:parameter], item[:url], (item[:value] if item[:value].is_a?(String))]
+    end
+    terms.compact_blank.uniq
   end
 
   # How long the run took, in seconds.

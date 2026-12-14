@@ -6,17 +6,10 @@ module WorkflowRunsHelper
     'https://w3id.org/ro/wfrun/provenance/' => 'Provenance Run Crate'
   }.freeze
 
-  ACTION_STATUSES = {
-    'CompletedActionStatus' => %w[Completed success],
-    'FailedActionStatus' => %w[Failed danger],
-    'ActiveActionStatus' => %w[Running info],
-    'PotentialActionStatus' => %w[Planned default]
-  }.freeze
-
   def workflow_run_status_badge(status)
     return content_tag(:span, 'Unknown', class: 'none_text') if status.blank?
 
-    label, style = ACTION_STATUSES[status] || [status, 'default']
+    label, style = WorkflowRun::ACTION_STATUSES[status] || [status, 'default']
     content_tag(:span, label, class: "label label-#{style}")
   end
 

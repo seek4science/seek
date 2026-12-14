@@ -21,6 +21,45 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_not_includes assigns(:workflow_runs), private_run
   end
 
+  test 'filter by workflow and status' do
+    failed_crate = FactoryBot.build(:provenance_run_crate)
+    run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
+    failed_run = FactoryBot.create(:public_workflow_run, workflow: @workflow, content_blob: failed_crate)
+    other_run = FactoryBot.create(:public_workflow_run)
+
+    get :index, params: { filter: { workflow: @workflow.id } }
+    assert_response :success
+    assert_equal [failed_run, run].sort_by(&:id), assigns(:workflow_runs).sort_by(&:id)
+
+    get :index, params: { filter: { workflow: @workflow.id, status: 'FailedActionStatus' } }
+    assert_response :success
+    assert_equal [failed_run], assigns(:workflow_runs).to_a
+
+    get :index, params: { page: 'all' }
+    assert_response :success
+    assert_select '.filter-category[data-filter-category=?]', 'status' do
+      assert_select '.filter-option[title=?]', 'Completed'
+      assert_select '.filter-option[title=?]', 'Failed'
+    end
+    assert_select '.filter-category[data-filter-category=?]', 'workflow' do
+      assert_select '.filter-option[title=?]', @workflow.title
+      assert_select '.filter-option[title=?]', other_run.workflow.title
+    end
+  end
+
+  test "a workflow the user can't see is labelled as hidden in the filter" do
+    private_workflow = FactoryBot.create(:workflow, policy: FactoryBot.create(:private_policy))
+    FactoryBot.create(:public_workflow_run, workflow: private_workflow)
+
+    get :index, params: { page: 'all' }
+
+    assert_response :success
+    assert_select '.filter-category[data-filter-category=?]', 'workflow' do
+      assert_select '.filter-option[title=?]', I18n.t('private_asset')
+      assert_select '.filter-option[title=?]', private_workflow.title, count: 0
+    end
+  end
+
   test 'index of the runs of a workflow' do
     run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
     other_run = FactoryBot.create(:public_workflow_run)

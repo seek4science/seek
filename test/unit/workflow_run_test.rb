@@ -160,4 +160,38 @@ class WorkflowRunTest < ActiveSupport::TestCase
       refute WorkflowRun.feature_enabled?
     end
   end
+  test 'search terms come from the crate' do
+    run = FactoryBot.create(:workflow_run, content_blob: FactoryBot.build(:provenance_run_crate))
+    terms = run.run_search_terms
+
+    assert_includes terms, 'Anne Other'
+    assert_includes terms, 'Sort lines'
+    assert_includes terms, 'Step reverse failed'
+    assert_includes terms, 'input.txt'
+    assert_includes terms, 'input_file'
+    assert_includes terms, 'https://example.com/data/input.txt'
+    assert_includes terms, 'reverse'
+    assert_equal terms.uniq, terms
+
+    # the failed run has no outputs, but a completed one does
+    terms = FactoryBot.create(:workflow_run).run_search_terms
+    assert_includes terms, 'output.txt'
+    assert_includes terms, 'output_file'
+    assert_includes terms, 'https://example.com/data/output.txt'
+  end
+
+  test 'no search terms if the crate cannot be read' do
+    run = FactoryBot.create(:workflow_run)
+    File.delete(run.content_blob.filepath)
+    Rails.cache.clear
+    run = WorkflowRun.find(run.id)
+
+    assert_empty run.run_search_terms
+  end
+
+  test 'filters' do
+    assert_includes WorkflowRun.available_filters, :workflow
+    assert_includes WorkflowRun.available_filters, :status
+    assert_includes WorkflowRun.available_filters, :started_at
+  end
 end

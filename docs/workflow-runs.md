@@ -179,9 +179,21 @@ Add a nested `resources :workflow_runs, only: [:index]` under workflows, project
 
 ### Search and filters
 
-Search comes from `acts_as_asset` (`lib/seek/acts_as_asset/searching.rb`). Also index the workflow's title, and the
-names of the agent, inputs and outputs, so that a run can be found by what it ran and what it used. The filters are
-by workflow and action status, alongside the default asset filters (`app/models/concerns/has_filters.rb`).
+Search comes from `acts_as_asset` (`lib/seek/acts_as_asset/searching.rb`). A run also indexes:
+
+- its workflow's title, only when the workflow is public, so that a search can't find runs by the title of a
+  workflow the searcher can't see;
+- from the crate: the agent's name, the crate's workflow name, any error, and the names, parameters, URLs and text
+  values of the inputs and outputs (`WorkflowRun#run_search_terms`).
+
+So a run can be found by what it ran and what it used. A run isn't reindexed when its workflow's title or sharing
+changes.
+
+The filters, alongside the default asset filters (`app/models/concerns/has_filters.rb`), are:
+
+- **workflow:** a workflow the user can't see is labelled as a hidden item, not by its title;
+- **status:** labelled Completed, Failed, Running or Planned (`WorkflowRun::ACTION_STATUSES`);
+- **started at:** a date filter, like the created and updated filters.
 
 ## 5. Registering a new type
 
@@ -418,7 +430,7 @@ and output files are referenced by `https://example.com/data/` URLs, and not inc
 
 ## 10. Implementation steps
 
-Each step is reviewed before the next. Steps 1 to 5 are done.
+Each step is reviewed before the next. Steps 1 to 6 are done.
 
 1. **Model:** the migration, model, factories, feature flag and type registration (section 5). Unit tests.
    Done in `a4d9a821b7`.
@@ -432,7 +444,7 @@ Each step is reviewed before the next. Steps 1 to 5 are done.
    - the linking statements and error handling;
    - unit and triple store tests, and the example query.
 5. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md). Done.
-6. **Search and filters.**
+6. **Search and filters.** Done.
 7. **DataFiles:** register the run's input and output files as DataFiles ([section
    11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests.
 8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
