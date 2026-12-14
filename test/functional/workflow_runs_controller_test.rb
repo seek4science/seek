@@ -190,6 +190,8 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_select 'select#workflow_run_workflow_version', count: 0
     # the title is taken from the crate if left blank, so the form's validation doesn't require it
     assert_select 'input#workflow_run_title[data-optional=true]'
+    # the crate's license is used by default
+    assert_select 'input#workflow_run_use_crate_license[checked=checked]'
   end
 
   test 'new for a workflow shows its versions' do
@@ -210,6 +212,23 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     get :new
 
     assert_redirected_to workflow_runs_path
+  end
+
+  test "create takes the crate's license, as the form gives one" do
+    login_as(@person)
+
+    # the form always gives a license, the default one if it isn't changed
+    with_config_value(:default_license, 'MIT') do
+      post :create, params: { workflow_run: { workflow_id: @workflow.id, project_ids: [@person.projects.first.id],
+                                              license: 'MIT', use_crate_license: '1' },
+                              content_blobs: [crate_upload], policy_attributes: valid_sharing }
+    end
+    assert_equal 'CC-BY-4.0', assigns(:workflow_run).license
+
+    post :create, params: { workflow_run: { workflow_id: @workflow.id, project_ids: [@person.projects.first.id],
+                                            license: 'MIT', use_crate_license: '0' },
+                            content_blobs: [crate_upload], policy_attributes: valid_sharing }
+    assert_equal 'MIT', assigns(:workflow_run).license
   end
 
   test 'create' do

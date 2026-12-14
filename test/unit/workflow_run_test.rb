@@ -22,6 +22,16 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_equal 'CompletedActionStatus', run.action_status
   end
 
+  test "the crate's license can replace the one given" do
+    run = FactoryBot.create(:workflow_run, license: 'MIT', use_crate_license: true)
+    assert_equal 'CC-BY-4.0', run.license
+
+    # unless the crate has none
+    run = FactoryBot.create(:workflow_run, license: 'MIT', use_crate_license: true,
+                                           content_blob: FactoryBot.build(:kevins_example_run_crate))
+    assert_equal 'MIT', run.license
+  end
+
   test 'title, description and license given are kept' do
     run = FactoryBot.create(:workflow_run, title: 'My run', description: 'My description', license: 'MIT')
     assert_equal 'My run', run.title

@@ -120,6 +120,9 @@ A crate without a WRROC profile in `conformsTo` is accepted.
 
 - **Title, description and license:** if left blank, they default from the crate. The title is the run's name (the
   main action's name), or else the root dataset's name.
+- **License from the form:** the license selector always gives a license, the default one if it isn't changed, so it
+  is never blank. The form has a "Use the RO-Crate's license, if it has one" option, ticked by default
+  (`use_crate_license`). When it is ticked, the crate's license replaces the one chosen, unless the crate has none.
 - **Stored columns:** `started_at`, `ended_at` and `action_status` are stored from the main action. The status is
   stored without the Schema.org namespace, for example `CompletedActionStatus`.
 - **Only on create:** the crate can't be replaced, so it is only checked and read when the run is created.
@@ -187,7 +190,7 @@ Search comes from `acts_as_asset` (`lib/seek/acts_as_asset/searching.rb`). A run
   values of the inputs and outputs (`WorkflowRun#run_search_terms`).
 
 So a run can be found by what it ran and what it used. A run isn't reindexed when its workflow's title or sharing
-changes.
+changes, so a workflow made private can still be found through its runs (see [`next-steps.md`](next-steps.md)).
 
 The filters, alongside the default asset filters (`app/models/concerns/has_filters.rb`), are:
 

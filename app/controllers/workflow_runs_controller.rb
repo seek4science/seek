@@ -51,7 +51,7 @@ class WorkflowRunsController < ApplicationController
     permitted = [:title, :description, { project_ids: [] }, :license, *creator_related_params,
                  { special_auth_codes_attributes: %i[code expiration_date id _destroy] },
                  { discussion_links_attributes: %i[id url label _destroy] }]
-    permitted += %i[workflow_id workflow_version] if %w[new create].include?(action_name)
+    permitted += %i[workflow_id workflow_version use_crate_license] if %w[new create].include?(action_name)
     params.require(:workflow_run).permit(*permitted)
   end
 

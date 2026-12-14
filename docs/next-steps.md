@@ -177,8 +177,13 @@ they belong with the Schema.org profile. Before they go to `main`:
 - **With profiles:** a run has no JERM RDF, so with only `jerm` active it should not be RDF capable. Its
   `rdf_from_ro_crate?` should then depend on the `schema` profile being active. The `schema:sameAs` links from a
   run's DataFiles belong with the `schema` profile too.
-- **Reindex and regenerate runs when their workflow changes.** A run's search index has its workflow's title, and
-  its RDF links to the workflow only if it is public, so both go stale when the workflow's title or sharing changes.
+- **Reindex and regenerate runs when their workflow's title or sharing changes.** This is a privacy problem, not
+  only stale data. A run's search index has its workflow's title, and its RDF has `schema:instrument` links to the
+  workflow, both only while the workflow is public. They are refreshed only when the run itself changes. So when a
+  public workflow is made private, its title can still be found by searching for its runs, and the triple store
+  still says which runs used it. The reverse also happens: a workflow made public later can't be found through its
+  runs. Workflow's dependent items and reindexers should include its runs, so that a change to the workflow's title
+  or policy queues reindexing and RDF regeneration of each run.
 - **Decide whether the run's files should be fetched.** They are treated like any DataFile registered by URL: SEEK
   asks for each file's size, and caches small files if remote files are cached.
 

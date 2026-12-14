@@ -27,6 +27,19 @@
 
     <%= render partial: 'projects/project_selector', locals: { resource: @workflow_run } %>
 
+    <div class="form-group">
+      <div class="checkbox">
+        <label>
+          <%= hidden_field_tag 'workflow_run[use_crate_license]', '0', id: nil %>
+          <%= check_box_tag 'workflow_run[use_crate_license]', '1',
+                            params.dig(:workflow_run, :use_crate_license) != '0',
+                            id: 'workflow_run_use_crate_license' %>
+          Use the RO-Crate's license, if it has one
+        </label>
+      </div>
+      <p class="help-block">Otherwise, or if the RO-Crate has no license, the license chosen below is used.</p>
+    </div>
+
     <%= render partial: 'assets/license_selector', locals: { resource: @workflow_run } %>
 
     <%= render partial: 'assets/discussion_links_form', locals: { resource: @workflow_run } -%>

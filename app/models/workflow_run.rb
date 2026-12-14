@@ -65,6 +65,10 @@ class WorkflowRun < ApplicationRecord
 
   has_task :data_file_registration
 
+  # Whether the crate's license, if it has one, is used rather than the one given. The form for registering a run
+  # always gives a license, so this is how it says to take it from the crate.
+  attribute :use_crate_license, :boolean, default: false
+
   before_validation :default_workflow_version
   before_validation :fill_in_from_crate, on: :create
   after_create_commit :queue_data_file_registration
@@ -249,7 +253,8 @@ class WorkflowRun < ApplicationRecord
     end
   end
 
-  # Title, description and license are taken from the crate if left blank. The run's times and status always are.
+  # Title, description and license are taken from the crate if left blank, and the license also if use_crate_license
+  # is set. The run's times and status always are.
   def fill_in_from_crate
     return unless crate_extractor&.valid?
 
@@ -257,6 +262,7 @@ class WorkflowRun < ApplicationRecord
     %i[title description license].each do |attr|
       self[attr] = attributes[attr] if self[attr].blank?
     end
+    self.license = attributes[:license] if use_crate_license && attributes[:license].present?
     %i[started_at ended_at action_status].each do |attr|
       self[attr] = attributes[attr]
     end
