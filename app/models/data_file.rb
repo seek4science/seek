@@ -33,6 +33,9 @@ class DataFile < ApplicationRecord
   has_many :workflow_data_files, dependent: :destroy, autosave: true
   has_many :workflows, ->{ distinct }, through: :workflow_data_files
 
+  has_many :workflow_run_data_files, dependent: :destroy, inverse_of: :data_file
+  has_many :workflow_runs, -> { distinct }, through: :workflow_run_data_files
+
   has_one :placeholder
   scope :with_extracted_samples, -> { joins(:extracted_samples).distinct }
 

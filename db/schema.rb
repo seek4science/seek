@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_09_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_14_120000) do
   create_table "activity_logs", id: :integer, force: :cascade do |t|
     t.string "action"
     t.string "format"
@@ -2512,6 +2512,17 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_09_120000) do
     t.boolean "can_delete", default: false
     t.index ["user_id", "asset_id", "can_view"], name: "index_workflow_run_user_id_asset_id_can_view"
     t.index ["user_id", "can_view"], name: "index_workflow_run_auth_lookup_on_user_id_and_can_view"
+  end
+
+  create_table "workflow_run_data_files", force: :cascade do |t|
+    t.bigint "workflow_run_id"
+    t.bigint "data_file_id"
+    t.string "direction"
+    t.string "parameter"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["data_file_id", "workflow_run_id"], name: "index_workflow_run_data_files_on_data_file"
+    t.index ["workflow_run_id", "data_file_id"], name: "index_workflow_run_data_files_on_run"
   end
 
   create_table "workflow_runs", force: :cascade do |t|

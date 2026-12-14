@@ -32,7 +32,7 @@ RO-Crate does on this branch (`Workflow#ro_crate_metadata` and the `Workflow,ro_
 - Strict validation against the WRROC profiles. The `conformsTo` profile is recorded, not required.
 - Matching the crate's workflow to a SEEK workflow automatically.
 - Crates that include their input and output files. For now, a crate is assumed to only reference its files by
-  URL. See [section 11](#11-registering-the-runs-files-as-datafiles).
+  URL, and those are registered as DataFiles. See [section 11](#11-registering-the-runs-files-as-datafiles).
 - Links to assays (ISA), and DOIs.
 
 ## 2. Data model
@@ -424,13 +424,14 @@ and output files are referenced by `https://example.com/data/` URLs, and not inc
 - Should the run page name other versions of the WRROC profiles? It names the 0.5 profiles; crates from other tools
   may declare earlier versions, such as 0.1.
 - When a run's file is already registered as a DataFile, should it be matched by URL alone, or also by checksum?
-- Should a DataFile registered from a run be fetched and cached, or stay a link to the URL?
+  It is matched by URL alone.
+- Is the `schema:sameAs` link from a DataFile to its file's URL acceptable, alongside the other linking statements?
 - Should a workflow's own JSON-LD list its runs, for example as `subjectOf`?
 - Should crates naming contexts that aren't preloaded be rejected?
 
 ## 10. Implementation steps
 
-Each step is reviewed before the next. Steps 1 to 6 are done.
+Each step is reviewed before the next. Steps 1 to 7 are done.
 
 1. **Model:** the migration, model, factories, feature flag and type registration (section 5). Unit tests.
    Done in `a4d9a821b7`.
@@ -446,7 +447,7 @@ Each step is reviewed before the next. Steps 1 to 6 are done.
 5. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md). Done.
 6. **Search and filters.** Done.
 7. **DataFiles:** register the run's input and output files as DataFiles ([section
-   11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests.
+   11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests. Done.
 8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
    search and the DataFiles.
 9. **JSON API (optional):** the serializer, API actions and OpenAPI docs ([section 6](#6-json-api-optional)).
@@ -454,40 +455,47 @@ Each step is reviewed before the next. Steps 1 to 6 are done.
 
 ## 11. Registering the run's files as DataFiles
 
+> **Status: done** in step 7.
+
 When a run is registered, each input and output file the crate references by URL is registered as a DataFile, and
-linked to the run. This comes last, once runs work without it.
+linked to the run.
 
 ### Which files
 
 - Each `File` in the main action's `object` (inputs) and `result` (outputs) with an `http` or `https` URL, as read
-  by the extractor's `inputs` and `outputs`.
-- `PropertyValue`s and other non-file values aren't registered. They are shown on the run's page.
-- A file with no URL is skipped, and listed on the run's page as not registered.
+  by the extractor's `inputs` and `outputs` (`WorkflowRun#registrable_files`).
+- `PropertyValue`s, folders (`Dataset`s) and other non-file values aren't registered. They are shown on the run's
+  page. A parameter value that happens to be a URL, such as a path given to the workflow as a string, isn't a file
+  either.
+- A file with no URL, such as one inside the crate, isn't registered.
 
 ### The DataFiles
 
-- **Content:** a remote `ContentBlob` with the file's URL, `encodingFormat` as its content type, and the file's name
-  as its filename. The file isn't fetched when the run is registered. Whether to cache it later is an open question.
-- **Metadata:** the file's name as the title. The run's projects, policy and contributor are used, so the files are
-  shared as the run is. The description says which run, and which parameter, the file came from.
-- **Files already registered:** if a DataFile the contributor can view already has a content blob with the same URL,
-  it is linked instead of registering a new one.
-- **Failures:** a file that can't be registered doesn't stop the run being registered. The error is logged and the
-  file is listed as not registered.
+- **Content:** a `ContentBlob` with the file's URL, the crate's `encodingFormat` as its content type, and the last
+  part of the URL's path as its filename. It is treated like any DataFile registered by URL: SEEK asks the URL for
+  its size when the blob is saved, and caches small files if remote files are cached (`cache_remote_files`).
+- **Metadata:** the file's name from the crate as the title. The description names the run, and the parameter, for
+  example `Input of the workflow run "…", for its input_file parameter.` The run's projects and contributor, and a
+  copy of its sharing policy, are used, so the files are shared as the run is.
+- **Files already registered:** a DataFile the contributor can view whose content has the same URL is linked
+  instead of registering a new one (`WorkflowRun#data_file_for_url`). Two runs of the same data, by people who can
+  see each other's DataFiles, share them.
+- **Failures:** a file that can't be registered is logged and left out, and the others are still registered.
 
 ### Linking runs to DataFiles
 
-- **A join table**, `workflow_run_data_files`, with `workflow_run_id`, `data_file_id`, `direction` (`input` or
-  `output`) and `parameter` (the `FormalParameter`'s name). `Workflow` and `WorkflowDataFile` are the model to follow.
-- **Associations:** `WorkflowRun#input_data_files`, `#output_data_files` and `#data_files`, and
-  `DataFile#workflow_runs`. Runs and DataFiles then appear in each other's related items, through
-  `RELATABLE_TYPES`.
-- **On the run's page:** the inputs and outputs tables link to the DataFiles.
-- **In the knowledge graph:** a DataFile's IRI is its SEEK URL, but the crate uses the file's own URL. Add
-  `<data file> schema:sameAs <file url>` to the run's RDF copy, so the two can be joined. This is a candidate for the
-  open question on linking statements.
+- **A join table**, `workflow_run_data_files` (`WorkflowRunDataFile`), with `workflow_run_id`, `data_file_id`,
+  `direction` (`input` or `output`) and `parameter` (the `FormalParameter`'s name, if the crate gives one).
+- **Associations:** `WorkflowRun#data_files`, `#input_data_files` and `#output_data_files`, and
+  `DataFile#workflow_runs`. Runs and DataFiles appear in each other's related items, with index pages nested under
+  each other.
+- **On the run's page:** the inputs and outputs tables have a column for each file's DataFile: a link, "Hidden item"
+  if the user can't see it, "Being registered" while the job is queued or running, or "Not registered".
+- **In the knowledge graph:** a DataFile's IRI is its SEEK URL, but the crate uses the file's own URL. The run's RDF
+  copy says `<data file> schema:sameAs <file url>` for each of its public DataFiles, so the two can be joined.
 
 ### When it happens
 
-Registering the files is done after the run is created, in a job, so a crate with many files doesn't slow the
-upload. The run's page says when files are still being registered.
+Registering the files is done after the run is created, by `WorkflowRunDataFilesJob`, a task job, so a crate with
+many files doesn't slow the upload. The task's status is shown on the run's page. When it finishes, the run's RDF is
+regenerated, to add the `sameAs` links. Registering again, for example if the job is run twice, adds nothing new.

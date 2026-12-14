@@ -535,7 +535,7 @@ SEEK::Application.routes.draw do
       delete :cancel_unzip
       get :unzip_persistence_status
     end
-    resources :people, :programmes, :projects, :investigations, :assays, :data_files, :samples, :studies, :publications, :events, :collections, :workflows, :file_templates, :placeholders, :observation_units, only: [:index]
+    resources :people, :programmes, :projects, :investigations, :assays, :data_files, :samples, :studies, :publications, :events, :collections, :workflows, :file_templates, :placeholders, :observation_units, :workflow_runs, only: [:index]
   end
 
   resources :presentations, concerns: [:has_content_blobs, :publishable, :has_versions, :asset, :explorable_spreadsheet, :has_doi] do
@@ -594,7 +594,7 @@ SEEK::Application.routes.draw do
 
   resources :workflow_runs, concerns: [:has_content_blobs, :publishable, :asset] do
     resources :people, :programmes, :projects, :investigations, :studies, :assays, :publications, :workflows,
-              :collections, only: [:index]
+              :collections, :data_files, only: [:index]
   end
 
   resources :workflow_classes, except: [:show], concerns: [:has_avatar]

@@ -55,8 +55,19 @@ class WorkflowRun < ApplicationRecord
 
   belongs_to :workflow, optional: true
 
+  # the DataFiles registered for the run's input and output files
+  has_many :workflow_run_data_files, dependent: :destroy, inverse_of: :workflow_run
+  has_many :data_files, -> { distinct }, through: :workflow_run_data_files
+  has_many :input_data_files, -> { where(workflow_run_data_files: { direction: 'input' }).distinct },
+           through: :workflow_run_data_files, source: :data_file
+  has_many :output_data_files, -> { where(workflow_run_data_files: { direction: 'output' }).distinct },
+           through: :workflow_run_data_files, source: :data_file
+
+  has_task :data_file_registration
+
   before_validation :default_workflow_version
   before_validation :fill_in_from_crate, on: :create
+  after_create_commit :queue_data_file_registration
 
   # Workflow runs depend on workflows, so are only available when workflows are too.
   def self.feature_enabled?
@@ -110,14 +121,16 @@ class WorkflowRun < ApplicationRecord
   end
 
   # The crate's metadata as JSON-LD, for the run's RDF. Its relative ids are made unique to the run by resolving them
-  # against <run url>/crate/. It also says that the run is described by the crate, and which workflow, and version,
-  # was run, as the crate itself only refers to its own copy of the workflow.
+  # against <run url>/crate/. It also says that the run is described by the crate, its projects, and which workflow,
+  # and version, was run, as the crate itself only refers to its own copy of the workflow. And it says which of the
+  # files the crate refers to are registered as DataFiles.
   def ro_crate_metadata
     return unless content_blob
 
     json = JSON.parse(crate_extractor.metadata_json)
     json['@context'] = [json['@context'], { '@base' => "#{rdf_seek_id}/crate/" }].flatten.compact
     json['@graph'] << rdf_link_entity
+    json['@graph'].concat(rdf_data_file_entities)
     JSON.generate(json)
   rescue Seek::WorkflowRunExtractor::Error, JSON::ParserError => e
     Rails.logger.error("Unable to read the RO-Crate of #{self.class.name} #{id} for its RDF: #{e.message}")
@@ -136,6 +149,41 @@ class WorkflowRun < ApplicationRecord
       [item[:name], item[:parameter], item[:url], (item[:value] if item[:value].is_a?(String))]
     end
     terms.compact_blank.uniq
+  end
+
+  # The input and output files of the run that have a URL, each with its direction, input or output.
+  def registrable_files
+    details = run_details
+    return [] if details.blank?
+
+    files = details[:inputs].map { |item| ['input', item] } + details[:outputs].map { |item| ['output', item] }
+    files.select { |_, item| item[:url].present? }
+  end
+
+  # Registers each of the run's files that has a URL as a DataFile, and links it to the run. The DataFile has the run's
+  # projects, contributor and sharing, and refers to the file's URL. A DataFile the contributor can see that already
+  # refers to the URL is linked instead. A file that can't be registered is logged and left out, so the others still
+  # are.
+  def register_data_files
+    User.with_current_user(contributor&.user) do
+      registrable_files.each do |direction, item|
+        data_file = data_file_for_url(item[:url]) || register_data_file(direction, item)
+        workflow_run_data_files.find_or_create_by!(data_file: data_file, direction: direction,
+                                                   parameter: item[:parameter])
+      rescue StandardError => e
+        Rails.logger.error("Unable to register #{item[:url]} of #{self.class.name} #{id} as a DataFile: #{e.message}")
+      end
+    end
+    # the run's RDF links its DataFiles to the files' URLs
+    queue_rdf_generation(true, false)
+  end
+
+  # The DataFile for a file's URL: one linked to the run, otherwise one the current user can see.
+  def data_file_for_url(url)
+    linked = workflow_run_data_files.includes(data_file: :content_blob).map(&:data_file)
+    linked.detect { |data_file| data_file.content_blob&.url == url } ||
+      ContentBlob.where(url: url, asset_type: 'DataFile', deleted: false).filter_map(&:asset).uniq
+                 .detect { |data_file| data_file.content_blob&.url == url && data_file.can_view? }
   end
 
   # How long the run took, in seconds.
@@ -157,6 +205,39 @@ class WorkflowRun < ApplicationRecord
                                            { '@id' => "#{workflow_url}?version=#{workflow_version}" }]
     end
     entity
+  end
+
+  # Each public DataFile registered for the run is the same as the file the crate refers to by its URL.
+  def rdf_data_file_entities
+    workflow_run_data_files.includes(data_file: :content_blob).map(&:data_file).uniq.filter_map do |data_file|
+      url = data_file.content_blob&.url
+      next unless url.present? && data_file.can_view?(nil)
+
+      { '@id' => data_file.rdf_seek_id, "#{SCHEMA_ORG}sameAs" => { '@id' => url } }
+    end
+  end
+
+  def queue_data_file_registration
+    WorkflowRunDataFilesJob.perform_later(self) if registrable_files.any?
+  end
+
+  def register_data_file(direction, item)
+    url = item[:url]
+    filename = File.basename(URI.parse(url).path.to_s).presence || item[:name]
+    data_file = DataFile.new(title: item[:name].presence || filename || url,
+                             description: data_file_description(direction, item[:parameter]),
+                             projects: projects, contributor: contributor, policy: policy.deep_copy)
+    DataFile.transaction do
+      data_file.save!
+      ContentBlob.create!(url: url, original_filename: filename, content_type: item[:encoding_format],
+                          asset: data_file, asset_version: data_file.version)
+    end
+    data_file.reload
+  end
+
+  def data_file_description(direction, parameter)
+    for_parameter = ", for its #{parameter} parameter" if parameter.present?
+    "#{direction.capitalize} of the #{I18n.t('workflow_run').downcase} \"#{title}\"#{for_parameter}."
   end
 
   # The workflow that was run is optional. If it is given, the version defaults to its latest.

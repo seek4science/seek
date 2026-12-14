@@ -4086,6 +4086,20 @@ class DataFilesControllerTest < ActionController::TestCase
     assert_equal ['http://edamontology.org/format_3464'], data_file.data_format_annotations
   end
 
+  test 'workflow runs of a data file, and data files of a workflow run' do
+    run = FactoryBot.create(:public_workflow_run)
+    run.register_data_files
+    data_file = run.input_data_files.first
+
+    get :show, params: { id: data_file }
+    assert_response :success
+    assert_select 'a[href=?]', workflow_run_path(run)
+
+    get :index, params: { workflow_run_id: run.id }
+    assert_response :success
+    assert_equal run.data_files.sort_by(&:id), assigns(:data_files).sort_by(&:id)
+  end
+
   private
 
   def data_file_with_extracted_samples(contributor = User.current_user.person)

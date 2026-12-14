@@ -53,6 +53,23 @@ module WorkflowRunsHelper
             workflow_path(workflow, version: run.workflow_version))
   end
 
+  # The DataFile registered for an input or output file, linked if the user can see it, or whether it is still being
+  # registered.
+  def workflow_run_data_file(run, item)
+    return if item[:url].blank?
+
+    data_file = run.data_file_for_url(item[:url])
+    if data_file
+      return link_to(data_file.title, data_file) if data_file.can_view?
+
+      content_tag(:span, t('private_asset'), class: 'none_text')
+    elsif run.data_file_registration_task.in_progress?
+      content_tag(:span, 'Being registered', class: 'none_text')
+    else
+      content_tag(:span, 'Not registered', class: 'none_text')
+    end
+  end
+
   # The value of an input or output: a link to its file, its value, or its name.
   def workflow_run_parameter_value(item)
     if item[:url].present?

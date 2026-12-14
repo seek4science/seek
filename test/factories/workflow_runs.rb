@@ -12,6 +12,13 @@ FactoryBot.define do
     data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/provenance-run.crate.zip')) }
   end
 
+  # a run of a Nextflow pipeline, whose inputs are all parameter values and whose outputs have no URL
+  factory(:kevins_example_run_crate, parent: :content_blob) do
+    original_filename { 'kevins-example.crate.zip' }
+    content_type { 'application/zip' }
+    data { File.binread(Rails.root.join('test/fixtures/files/workflow_runs/kevins-example.crate.zip')) }
+  end
+
   factory(:no_action_run_crate, parent: :content_blob) do
     original_filename { 'no-action.crate.zip' }
     content_type { 'application/zip' }

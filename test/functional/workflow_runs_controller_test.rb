@@ -91,6 +91,51 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_select '#workflow-run-outputs a[href=?]', 'https://example.com/data/output.txt', text: 'output.txt'
   end
 
+  test 'show links the files to their DataFiles' do
+    run = FactoryBot.create(:public_workflow_run, workflow: @workflow)
+
+    # registering the files is queued when the run is created
+    assert run.data_file_registration_task.in_progress?
+    get :show, params: { id: run }
+    assert_response :success
+    assert_select '#workflow-run-inputs tbody tr:nth-child(1) td:last-child', text: 'Being registered'
+    # a parameter value has no file to register
+    assert_select '#workflow-run-inputs tbody tr:nth-child(2) td:last-child', text: ''
+
+    run.data_file_registration_task.update!(status: Task::STATUS_FAILED)
+    get :show, params: { id: run }
+    assert_select '#workflow-run-inputs tbody tr:nth-child(1) td:last-child', text: 'Not registered'
+
+    run.register_data_files
+    input = run.input_data_files.first
+    output = run.output_data_files.first
+    get :show, params: { id: run }
+    assert_response :success
+    assert_select '#workflow-run-inputs td:last-child a[href=?]', data_file_path(input), text: 'input.txt'
+    assert_select '#workflow-run-outputs td:last-child a[href=?]', data_file_path(output), text: 'output.txt'
+
+    # a DataFile the user can't see is hidden
+    disable_authorization_checks { output.update!(policy: FactoryBot.create(:private_policy)) }
+    get :show, params: { id: run }
+    assert_select '#workflow-run-outputs td:last-child .none_text', text: I18n.t('private_asset')
+    assert_select '#workflow-run-outputs td:last-child a', count: 0
+  end
+
+  test 'the DataFiles of a run, and the runs of a DataFile' do
+    run = FactoryBot.create(:public_workflow_run)
+    run.register_data_files
+    data_file = run.input_data_files.first
+
+    get :index, params: { data_file_id: data_file.id }
+    assert_response :success
+    assert_equal [run], assigns(:workflow_runs).to_a
+
+    assert_equal :data_files, WorkflowRun.related_type_methods['DataFile']
+    assert_equal :workflow_runs, DataFile.related_type_methods['WorkflowRun']
+    assert_equal run.data_files.sort_by(&:id), run.get_related('DataFile').sort_by(&:id)
+    assert_equal [run], data_file.get_related('WorkflowRun')
+  end
+
   test 'show a failed run' do
     run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:provenance_run_crate))
 

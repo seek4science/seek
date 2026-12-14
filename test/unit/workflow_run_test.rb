@@ -1,4 +1,5 @@
 require 'test_helper'
+require 'minitest/mock'
 
 class WorkflowRunTest < ActiveSupport::TestCase
   test 'factories' do
@@ -193,5 +194,107 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_includes WorkflowRun.available_filters, :workflow
     assert_includes WorkflowRun.available_filters, :status
     assert_includes WorkflowRun.available_filters, :started_at
+  end
+  test 'registering a run queues the registration of its files' do
+    assert_enqueued_with(job: WorkflowRunDataFilesJob) do
+      FactoryBot.create(:workflow_run)
+    end
+  end
+
+  test 'only files with a URL are registered' do
+    # its inputs are mostly parameter values, and its outputs have no URL
+    run = FactoryBot.create(:workflow_run, content_blob: FactoryBot.build(:kevins_example_run_crate))
+    assert_equal [%w[input https://zenodo.org/records/23305303/files/pbmc3k.h5],
+                  %w[input https://raw.githubusercontent.com/kevinrue/biofair-nextflow-pipeline/refs/heads/main/data/metadata-filters.json]],
+                 run.registrable_files.map { |direction, item| [direction, item[:url]] }
+
+    assert_difference('DataFile.count', 2) do
+      run.register_data_files
+    end
+    assert_equal %w[metadata-filters.json pbmc3k.h5], run.input_data_files.map(&:title).sort
+    assert_empty run.output_data_files
+    assert_equal "Input of the workflow run \"#{run.title}\".", run.input_data_files.first.description
+    assert_nil run.workflow_run_data_files.first.parameter
+  end
+
+  test 'registers the files as DataFiles' do
+    run = FactoryBot.create(:public_workflow_run)
+    assert_equal [%w[input https://example.com/data/input.txt], %w[output https://example.com/data/output.txt]],
+                 run.registrable_files.map { |direction, item| [direction, item[:url]] }
+
+    assert_difference('DataFile.count', 2) do
+      assert_difference('WorkflowRunDataFile.count', 2) do
+        run.register_data_files
+      end
+    end
+
+    input = run.input_data_files.first
+    output = run.output_data_files.first
+    assert_equal [input, output].sort_by(&:id), run.data_files.sort_by(&:id)
+    assert_equal 'input.txt', input.title
+    assert_equal "Input of the workflow run \"#{run.title}\", for its input_file parameter.", input.description
+    assert_equal 'https://example.com/data/input.txt', input.content_blob.url
+    assert_equal 'text/plain', input.content_blob.content_type
+    assert_equal 'input.txt', input.content_blob.original_filename
+    assert_equal run.projects, input.projects
+    assert_equal run.contributor, input.contributor
+    assert input.can_view?(nil)
+    refute_equal run.policy, input.policy
+    assert_equal "Output of the workflow run \"#{run.title}\", for its output_file parameter.", output.description
+    assert_equal 'input_file', run.workflow_run_data_files.find_by(data_file: input).parameter
+    assert_equal [run], input.workflow_runs.to_a
+
+    # registering again changes nothing
+    assert_no_difference(['DataFile.count', 'WorkflowRunDataFile.count']) do
+      run.register_data_files
+    end
+  end
+
+  test 'a DataFile the contributor can see with the same URL is linked rather than registered again' do
+    run = FactoryBot.create(:workflow_run)
+    run.register_data_files
+    input = run.input_data_files.first
+
+    other_run = FactoryBot.create(:workflow_run, contributor: run.contributor, projects: run.projects)
+    assert_no_difference('DataFile.count') do
+      other_run.register_data_files
+    end
+    assert_equal input, other_run.input_data_files.first
+    assert_equal run.output_data_files.to_a, other_run.output_data_files.to_a
+
+    # someone who can't see it gets their own
+    someone_else = FactoryBot.create(:workflow_run)
+    refute input.can_view?(someone_else.contributor.user)
+    assert_difference('DataFile.count', 2) do
+      someone_else.register_data_files
+    end
+    refute_equal input, someone_else.input_data_files.first
+  end
+
+  test "a file that can't be registered doesn't stop the others" do
+    run = FactoryBot.create(:workflow_run)
+    calls = 0
+    original = run.method(:register_data_file)
+    run.stub(:register_data_file, lambda { |direction, item|
+      calls += 1
+      raise 'Failed' if direction == 'input'
+
+      original.call(direction, item)
+    }) do
+      assert_difference('DataFile.count', 1) do
+        run.register_data_files
+      end
+    end
+    assert_equal 2, calls
+    assert_empty run.input_data_files
+    assert_equal 1, run.output_data_files.count
+  end
+
+  test 'the job registers the files' do
+    run = FactoryBot.create(:workflow_run)
+    assert_difference('DataFile.count', 2) do
+      WorkflowRunDataFilesJob.perform_now(run)
+    end
+    assert run.data_file_registration_task.success?
   end
 end

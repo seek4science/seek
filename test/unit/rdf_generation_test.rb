@@ -352,6 +352,19 @@ class RDFGenerationTest < ActiveSupport::TestCase
     refute(graph.statements.any? { |st| st.object.to_s.start_with?(workflow.rdf_seek_id) })
   end
 
+  test "workflow run rdf says its public DataFiles are the same as the crate's files" do
+    run = FactoryBot.create(:public_workflow_run)
+    run.register_data_files
+    input = run.input_data_files.first
+    output = run.output_data_files.first
+    disable_authorization_checks { output.update!(policy: FactoryBot.create(:private_policy)) }
+
+    graph = parse_rdf(WorkflowRun.find(run.id).to_rdf)
+    same_as = RDF::URI('https://schema.org/sameAs')
+    assert graph.has_statement?(RDF::Statement(input.rdf_resource, same_as, RDF::URI('https://example.com/data/input.txt')))
+    assert_empty graph.query([output.rdf_resource, nil, nil]).to_a
+  end
+
   test 'workflow run rdf without a workflow' do
     run = FactoryBot.create(:public_workflow_run, workflow: nil)
 
