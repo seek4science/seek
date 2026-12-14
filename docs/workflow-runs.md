@@ -431,7 +431,7 @@ and output files are referenced by `https://example.com/data/` URLs, and not inc
 
 ## 10. Implementation steps
 
-Each step is reviewed before the next. Steps 1 to 7 are done.
+Each step is reviewed before the next. Steps 1 to 8 are done.
 
 1. **Model:** the migration, model, factories, feature flag and type registration (section 5). Unit tests.
    Done in `a4d9a821b7`.
@@ -449,7 +449,7 @@ Each step is reviewed before the next. Steps 1 to 7 are done.
 7. **DataFiles:** register the run's input and output files as DataFiles ([section
    11](#11-registering-the-runs-files-as-datafiles)). Unit and functional tests. Done.
 8. **Docs:** update [`schema-kg-work.md`](schema-kg-work.md) and [`next-steps.md`](next-steps.md) again, for
-   search and the DataFiles.
+   search and the DataFiles. Done.
 9. **JSON API (optional):** the serializer, API actions and OpenAPI docs ([section 6](#6-json-api-optional)).
    Integration tests, and a note in the docs.
 

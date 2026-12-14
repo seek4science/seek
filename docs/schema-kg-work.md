@@ -341,8 +341,14 @@ On the `wrroc-mc-hack` branch, from `8360b8b105`. The plan, and what is still to
 
 - **The WorkflowRun type** (`a4d9a821b7`, `dd9e544709`, `97ef214001`): an asset without versions, registered by
   uploading a [Workflow Run RO-Crate](https://www.researchobject.org/workflow-run-crate/), and optionally linked to
-  a workflow and version (`7475735323`). Its title, times, status, agent, inputs and outputs are read from the
-  crate, and shown on its page.
+  a workflow and version (`7475735323`). Its title (the run's name, `c188de5a72`), times, status, agent, inputs and
+  outputs are read from the crate, and shown on its page.
+- **Search and filters** (`5792c9dd20`): a run is also indexed by its public workflow's title and by its crate's
+  details, such as the agent, and the names, parameters, URLs and values of its inputs and outputs. Runs can be
+  filtered by workflow, status and start time.
+- **The run's files as DataFiles** (`2e6d670bc2`): after a run is created, a job registers each input and output
+  file its crate references by URL as a DataFile, with the run's projects, contributor and sharing, and links it to
+  the run with its direction and parameter. A DataFile the contributor can see with the same URL is linked instead.
 - **RDF from the crate** (`9fe163de26`): a `WorkflowRun,ro_crate_metadata,nil,j` row sends the crate's metadata to
   the knowledge graph, with its relative IRIs resolved against `<run url>/crate/`. Runs have no Schema.org
   description. To make them RDF capable without one:
@@ -353,6 +359,10 @@ On the `wrroc-mc-hack` branch, from `8360b8b105`. The plan, and what is still to
   its projects (`d6bf121f19`), and that its `schema:instrument` is the workflow and the workflow's version IRI, when
   the workflow is public. Without these, the crate's statements would be disconnected from the run, as a workflow's
   are (problem 5).
+- **DataFiles and the crate's files** (`2e6d670bc2`): the run's RDF also says each of its public DataFiles is
+  `schema:sameAs` the file's URL in the crate, and is regenerated once the files are registered. A DataFile's own
+  Schema.org description gives SEEK's download URL as its `contentUrl`, and only gives the file's own URL as its `url`
+  when the file is shown as an external link, so this is what joins the crate's files to SEEK's DataFiles.
 - **The Workflow Run RO-Crate terms context** is preloaded, so it is never fetched. The repository it comes from
   has no licence file, so its licence needs confirming.
 - **Errors:** a crate that can't be read is logged and gives no statements, rather than failing the RDF job.

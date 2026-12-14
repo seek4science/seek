@@ -167,15 +167,20 @@ Workflow runs are on the `wrroc-mc-hack` branch, built on this one (see [`workfl
 [Workflow runs](schema-kg-work.md#workflow-runs) in `schema-kg-work.md`). Their RDF only comes from their crate, so
 they belong with the Schema.org profile. Before they go to `main`:
 
-- **Finish the plan's remaining steps:** search and filters, and registering the run's files as DataFiles. The
-  JSON API is an optional last step.
+- **The JSON API** is the plan's only remaining step, and optional.
+- **Run the full test suites.** Only the tests touching runs, RDF, SPARQL and DataFiles have been run on the branch.
 - **Confirm the licence of the Workflow Run RO-Crate terms context** in `lib/seek/rdf/json_ld_contexts/`. The
   repository it comes from has no licence file.
 - **Decide on the Bioschemas IRIs in uploaded run crates.** They use the RO-Crate 1.1 context's IRIs, directly under
   `https://bioschemas.org/`, rather than SEEK's `https://bioschemas.org/terms/`. They could be rewritten in the RDF
   copy.
 - **With profiles:** a run has no JERM RDF, so with only `jerm` active it should not be RDF capable. Its
-  `rdf_from_ro_crate?` should then depend on the `schema` profile being active.
+  `rdf_from_ro_crate?` should then depend on the `schema` profile being active. The `schema:sameAs` links from a
+  run's DataFiles belong with the `schema` profile too.
+- **Reindex and regenerate runs when their workflow changes.** A run's search index has its workflow's title, and
+  its RDF links to the workflow only if it is public, so both go stale when the workflow's title or sharing changes.
+- **Decide whether the run's files should be fetched.** They are treated like any DataFile registered by URL: SEEK
+  asks for each file's size, and caches small files if remote files are cached.
 
 ## 3. JERM, Schema.org, or both, through the CSV mappings
 
