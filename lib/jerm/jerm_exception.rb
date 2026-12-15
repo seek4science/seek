@@ -1,5 +1,5 @@
 module JERM
-  class JERMException < Exception
+  class JERMException < StandardError
     
   end
 end
