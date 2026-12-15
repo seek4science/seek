@@ -70,6 +70,15 @@ module WorkflowRunsHelper
     end
   end
 
+  # The size of an input or output file: the crate's contentSize, given as a number or a string of digits, otherwise the
+  # size SEEK found for its DataFile.
+  def workflow_run_content_size(run, item)
+    size = item[:content_size]
+    size = size.to_i if size.is_a?(String) && size.strip.match?(/\A\d+\z/)
+    size = run.data_file_for_url(item[:url])&.content_blob&.file_size if !size.is_a?(Numeric) && item[:url].present?
+    number_to_human_size(size) if size.is_a?(Numeric)
+  end
+
   # The value of an input or output: a link to its file, its value, or its name.
   def workflow_run_parameter_value(item)
     if item[:url].present?

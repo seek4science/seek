@@ -68,7 +68,7 @@
               <td><%= item[:parameter] %></td>
               <td><%= workflow_run_parameter_value(item) %></td>
               <td><%= [item[:type], item[:encoding_format]].compact_blank.join(', ') %></td>
-              <td><%= number_to_human_size(item[:content_size]) if item[:content_size].is_a?(Numeric) %></td>
+              <td><%= workflow_run_content_size(workflow_run, item) %></td>
               <td><%= workflow_run_data_file(workflow_run, item) %></td>
             </tr>
           <% end %>

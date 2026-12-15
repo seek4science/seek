@@ -85,6 +85,7 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_select 'dd', text: 'Process Run Crate 0.5, Workflow Run Crate 0.5'
 
     assert_select '#workflow-run-inputs tbody tr', count: 2
+    assert_select '#workflow-run-inputs tbody tr:nth-child(1) td:nth-child(4)', text: '12 Bytes'
     assert_select '#workflow-run-inputs a[href=?]', 'https://example.com/data/input.txt', text: 'input.txt'
     assert_select '#workflow-run-inputs code', text: 'true'
     assert_select '#workflow-run-outputs tbody tr', count: 1
