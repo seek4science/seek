@@ -56,9 +56,9 @@ module WorkflowRunsHelper
   # The DataFile registered for an input or output file, linked if the user can see it, or whether it is still being
   # registered.
   def workflow_run_data_file(run, item)
-    return if item[:url].blank?
+    return if item[:url].blank? && item[:crate_file].blank?
 
-    data_file = run.data_file_for_url(item[:url])
+    data_file = run.data_file_for(item)
     if data_file
       return link_to(data_file.title, data_file) if data_file.can_view?
 
@@ -75,7 +75,7 @@ module WorkflowRunsHelper
   def workflow_run_content_size(run, item)
     size = item[:content_size]
     size = size.to_i if size.is_a?(String) && size.strip.match?(/\A\d+\z/)
-    size = run.data_file_for_url(item[:url])&.content_blob&.file_size if !size.is_a?(Numeric) && item[:url].present?
+    size = run.data_file_for(item)&.content_blob&.file_size unless size.is_a?(Numeric)
     number_to_human_size(size) if size.is_a?(Numeric)
   end
 

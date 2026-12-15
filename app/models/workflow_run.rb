@@ -55,6 +55,10 @@ class WorkflowRun < ApplicationRecord
 
   belongs_to :workflow, optional: true
 
+  # the DataFiles the run registered are deleted with it, so they are found before its links to them are
+  before_destroy :find_registered_data_files, prepend: true
+  after_destroy :destroy_registered_data_files
+
   # the DataFiles registered for the run's input and output files
   has_many :workflow_run_data_files, dependent: :destroy, inverse_of: :workflow_run
   has_many :data_files, -> { distinct }, through: :workflow_run_data_files
@@ -108,7 +112,7 @@ class WorkflowRun < ApplicationRecord
   def run_details
     return {} unless content_blob
 
-    Rails.cache.fetch("workflow_run_details/#{content_blob.uuid}") do
+    Rails.cache.fetch("workflow_run_details/v3/#{content_blob.uuid}") do
       extractor = crate_extractor
       next {} unless extractor.valid?
 
@@ -147,7 +151,7 @@ class WorkflowRun < ApplicationRecord
     details = run_details
     return [] if details.blank?
 
-    items = details[:inputs] + details[:outputs]
+    items = (details[:inputs] + details[:outputs]).flat_map { |item| [item, *all_parts(item)] }
     terms = [details.dig(:agent, :name), details.dig(:instrument, :name), details[:error_message]]
     terms += items.flat_map do |item|
       [item[:name], item[:parameter], item[:url], (item[:value] if item[:value].is_a?(String))]
@@ -155,31 +159,47 @@ class WorkflowRun < ApplicationRecord
     terms.compact_blank.uniq
   end
 
-  # The input and output files of the run that have a URL, each with its direction, input or output.
+  # The input and output files of the run that have a URL or are in the crate, each with its direction, input or
+  # output. The files in a folder are included, with the folder's parameter, but not the folder itself.
   def registrable_files
     details = run_details
     return [] if details.blank?
 
     files = details[:inputs].map { |item| ['input', item] } + details[:outputs].map { |item| ['output', item] }
-    files.select { |_, item| item[:url].present? }
+    files.flat_map { |direction, item| files_in(item).map { |file| [direction, file] } }
   end
 
-  # Registers each of the run's files that has a URL as a DataFile, and links it to the run. The DataFile has the run's
-  # projects, contributor and sharing, and refers to the file's URL. A DataFile the contributor can see that already
-  # refers to the URL is linked instead. A file that can't be registered is logged and left out, so the others still
-  # are.
+  # Registers each of the run's files as a DataFile, and links it to the run. The DataFile has the run's projects and
+  # contributor, and a copy of its sharing policy. A file referenced by URL gives a DataFile that refers to the URL,
+  # unless the contributor can see a DataFile that already does, which is linked instead. A file in the crate gives a
+  # DataFile with the file's content. A file that can't be registered is logged and left out, so the others still are.
   def register_data_files
     User.with_current_user(contributor&.user) do
       registrable_files.each do |direction, item|
-        data_file = data_file_for_url(item[:url]) || register_data_file(direction, item)
-        workflow_run_data_files.find_or_create_by!(data_file: data_file, direction: direction,
-                                                   parameter: item[:parameter])
+        existing = data_file_for(item)
+        data_file = existing || register_data_file(direction, item)
+        link = workflow_run_data_files.find_or_initialize_by(data_file: data_file, direction: direction,
+                                                             parameter: item[:parameter])
+        link.registered ||= existing.nil?
+        link.crate_file = item[:crate_file]
+        link.save!
       rescue StandardError => e
-        Rails.logger.error("Unable to register #{item[:url]} of #{self.class.name} #{id} as a DataFile: #{e.message}")
+        Rails.logger.error("Unable to register #{item[:url] || item[:crate_file]} of #{self.class.name} #{id} " \
+                           "as a DataFile: #{e.message}")
       end
     end
     # the run's RDF links its DataFiles to the files' URLs
     queue_rdf_generation(true, false)
+  end
+
+  # The DataFile for an input or output file: for a file in the crate, the one registered for it, otherwise
+  # data_file_for_url.
+  def data_file_for(item)
+    if item[:crate_file].present?
+      workflow_run_data_files.includes(:data_file).detect { |link| link.crate_file == item[:crate_file] }&.data_file
+    elsif item[:url].present?
+      data_file_for_url(item[:url])
+    end
   end
 
   # The DataFile for a file's URL: one linked to the run, otherwise one the current user can see.
@@ -212,13 +232,32 @@ class WorkflowRun < ApplicationRecord
   end
 
   # Each public DataFile registered for the run is the same as the file the crate refers to by its URL.
+  # Each public DataFile is the same as its file: its URL, or the file's IRI within the crate.
   def rdf_data_file_entities
-    workflow_run_data_files.includes(data_file: :content_blob).map(&:data_file).uniq.filter_map do |data_file|
-      url = data_file.content_blob&.url
-      next unless url.present? && data_file.can_view?(nil)
+    workflow_run_data_files.includes(data_file: :content_blob).filter_map do |link|
+      data_file = link.data_file
+      file = link.crate_file.present? ? "#{rdf_seek_id}/crate/#{link.crate_file}" : data_file&.content_blob&.url
+      next unless file.present? && data_file.can_view?(nil)
 
-      { '@id' => data_file.rdf_seek_id, "#{SCHEMA_ORG}sameAs" => { '@id' => url } }
+      { '@id' => data_file.rdf_seek_id, "#{SCHEMA_ORG}sameAs" => { '@id' => file } }
+    end.uniq
+  end
+
+  # The files with a URL in an input or output: itself if it is a file, otherwise those within it if it is a folder.
+  # A file in a folder takes the folder's parameter.
+  def files_in(item, parameter = item[:parameter])
+    if item[:folder]
+      Array.wrap(item[:parts]).flat_map { |part| files_in(part, parameter) }
+    elsif item[:url].present? || item[:crate_file].present?
+      [item.merge(parameter: parameter)]
+    else
+      []
     end
+  end
+
+  # The files and folders within a folder, at every depth.
+  def all_parts(item)
+    Array.wrap(item[:parts]).flat_map { |part| [part, *all_parts(part)] }
   end
 
   def queue_data_file_registration
@@ -227,16 +266,41 @@ class WorkflowRun < ApplicationRecord
 
   def register_data_file(direction, item)
     url = item[:url]
-    filename = File.basename(URI.parse(url).path.to_s).presence || item[:name]
+    path = url.present? ? URI.parse(url).path : URI::DEFAULT_PARSER.unescape(item[:crate_file])
+    filename = File.basename(path.to_s).presence || item[:name]
+    blob = if url.present?
+             { url: url }
+           else
+             { data: crate_extractor.read_crate_file(item[:crate_file]) }
+           end
     data_file = DataFile.new(title: item[:name].presence || filename || url,
                              description: data_file_description(direction, item[:parameter]),
                              projects: projects, contributor: contributor, policy: policy.deep_copy)
     DataFile.transaction do
       data_file.save!
-      ContentBlob.create!(url: url, original_filename: filename, content_type: item[:encoding_format],
-                          asset: data_file, asset_version: data_file.version)
+      ContentBlob.create!(**blob, original_filename: filename, content_type: item[:encoding_format],
+                                  asset: data_file, asset_version: data_file.version)
     end
     data_file.reload
+  end
+
+  def find_registered_data_files
+    @registered_data_files = workflow_run_data_files.where(registered: true).includes(:data_file)
+                                                    .filter_map(&:data_file).uniq
+  end
+
+  # Deletes the DataFiles the run registered, unless another run is linked to one, or the user can't delete it, for
+  # example because it is now part of an assay. A DataFile that existed already, and was only linked, is kept. With
+  # authorization checks disabled, only the DataFile's state is checked.
+  def destroy_registered_data_files
+    Array.wrap(@registered_data_files).each do |data_file|
+      next if data_file.workflow_run_data_files.where.not(workflow_run_id: id).exists?
+      next unless authorization_checks_disabled? ? data_file.state_allows_delete? : data_file.can_delete?
+
+      data_file.destroy
+    rescue StandardError => e
+      Rails.logger.error("Unable to delete DataFile #{data_file.id} of #{self.class.name} #{id}: #{e.message}")
+    end
   end
 
   def data_file_description(direction, parameter)

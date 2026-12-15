@@ -1,0 +1,18 @@
+<%# An input or output, and, for a folder, the files and folders listed in it, indented below it %>
+<tr class="<%= depth.zero? ? 'workflow-run-item' : 'workflow-run-folder-part' %>">
+  <td><%= item[:parameter] if depth.zero? %></td>
+  <td style="padding-left: <%= 8 + (depth * 24) %>px">
+    <% if item[:folder] %>
+      <span class="glyphicon glyphicon-folder-open" aria-hidden="true"></span>
+    <% elsif depth.positive? %>
+      <span class="glyphicon glyphicon-file" aria-hidden="true"></span>
+    <% end %>
+    <%= workflow_run_parameter_value(item) %>
+  </td>
+  <td><%= [item[:type], item[:encoding_format]].compact_blank.join(', ') %></td>
+  <td><%= workflow_run_content_size(workflow_run, item) %></td>
+  <td><%= workflow_run_data_file(workflow_run, item) unless item[:folder] %></td>
+</tr>
+<% Array.wrap(item[:parts]).each do |part| %>
+  <%= render partial: 'workflow_runs/run_item_row', locals: { workflow_run: workflow_run, item: part, depth: depth + 1 } %>
+<% end %>

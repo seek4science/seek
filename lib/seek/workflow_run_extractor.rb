@@ -4,13 +4,15 @@ module Seek
   # Reads the description of a workflow run from a Workflow Run RO-Crate
   # (https://www.researchobject.org/workflow-run-crate/), or from any RO-Crate describing a run with a CreateAction.
   #
-  # Only the crate's metadata file is read from the zip, so that a crate holding large inputs or outputs doesn't have
-  # to be unpacked.
+  # Only the crate's metadata file is read from the zip when the crate is described, so that a crate holding large
+  # inputs or outputs doesn't have to be unpacked. A file in the crate is read out with read_crate_file when needed.
   class WorkflowRunExtractor
     class Error < StandardError; end
 
     METADATA_FILENAMES = %w[ro-crate-metadata.json ro-crate-metadata.jsonld].freeze
     MAX_METADATA_SIZE = 20.megabytes
+    MAX_FOLDER_DEPTH = 3
+    MAX_CRATE_FILE_SIZE = 100.megabytes
     SCHEMA_ORG_PREFIX = %r{\Ahttps?://schema\.org/}
 
     # source is a ContentBlob, an IO, or the path of the zip file.
@@ -47,6 +49,20 @@ module Seek
 
     def license
       Seek::License.normalize(root['license']) if root['license'].present?
+    end
+
+    # The content of a file in the crate, given its id, as describe gives it in crate_file.
+    def read_crate_file(id)
+      metadata_json
+      name = zip_path(id)
+      raise Error, "The RO-Crate has no file #{id}." unless name && @zip_files.include?(name)
+
+      with_zip do |zip|
+        entry = zip.find_entry(name)
+        raise Error, "The file #{id} in the RO-Crate is too large." if entry.size > MAX_CRATE_FILE_SIZE
+
+        entry.get_input_stream.read(MAX_CRATE_FILE_SIZE)
+      end
     end
 
     # The ids of the profiles the crate conforms to, such as https://w3id.org/ro/wfrun/workflow/0.5.
@@ -132,6 +148,9 @@ module Seek
         raise Error, 'No RO-Crate metadata file was found in the zip.' unless entry
         raise Error, 'The RO-Crate metadata file is too large.' if entry.size > MAX_METADATA_SIZE
 
+        @crate_dir = File.dirname(entry.name)
+        @zip_files = zip.entries.select(&:file?).to_set(&:name)
+
         entry.get_input_stream.read(MAX_METADATA_SIZE).force_encoding('UTF-8')
       end
     end
@@ -216,13 +235,32 @@ module Seek
       return unless entity
 
       parameter = dereference(Array.wrap(entity['exampleOfWork']).first)
-      describe(entity).merge(
+      describe_data(entity).merge(
         parameter: parameter && (parameter['name'].presence || parameter['@id']),
-        url: file_url(entity),
-        value: entity['value'],
-        content_size: entity['contentSize'],
-        encoding_format: ids(entity['encodingFormat']).first
+        value: entity['value']
       )
+    end
+
+    # A file or folder, with where it can be fetched from, and, for a folder, the files and folders it lists in
+    # hasPart. A folder's parts are only listed to a depth of MAX_FOLDER_DEPTH.
+    def describe_data(entity, depth = 0)
+      folder = folder?(entity)
+      description = describe(entity).merge(
+        url: folder ? folder_url(entity) : file_url(entity),
+        crate_file: (crate_file(entity) unless folder),
+        content_size: entity['contentSize'],
+        encoding_format: ids(entity['encodingFormat']).first,
+        folder: folder
+      )
+      if folder
+        parts = depth < MAX_FOLDER_DEPTH ? Array.wrap(entity['hasPart']).filter_map { |ref| dereference(ref) } : []
+        description[:parts] = parts.map { |part| describe_data(part, depth + 1) }
+      end
+      description
+    end
+
+    def folder?(entity)
+      types(entity).include?('Dataset')
     end
 
     # Where a file can be fetched from. The files a run used or made are referenced by URL, rather than included in
@@ -230,6 +268,33 @@ module Seek
     def file_url(entity)
       return unless types(entity).include?('File')
 
+      http_url(entity)
+    end
+
+    # The id of a file that is in the crate's zip, rather than referenced by URL.
+    def crate_file(entity)
+      id = entity['@id'].to_s
+      return unless types(entity).include?('File') && @zip_files&.include?(zip_path(id))
+
+      id
+    end
+
+    # Where a file with a relative id is in the zip, or nil for an id that isn't a relative path within the crate.
+    def zip_path(id)
+      return if id.blank? || id.start_with?('#', '/') || id.match?(/\A[a-z][a-z0-9+.-]*:/i)
+
+      path = Pathname.new(URI::DEFAULT_PARSER.unescape(id)).cleanpath.to_s
+      return if path == '.' || path.start_with?('../')
+
+      @crate_dir.nil? || @crate_dir == '.' ? path : File.join(@crate_dir, path)
+    end
+
+    # Where a folder is, if it is referenced by URL.
+    def folder_url(entity)
+      http_url(entity)
+    end
+
+    def http_url(entity)
       [entity['@id'], *ids(entity['contentUrl']), *ids(entity['url'])].detect { |url| url.to_s.match?(%r{\Ahttps?://}) }
     end
 

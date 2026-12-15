@@ -137,6 +137,45 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     assert_equal [run], data_file.get_related('WorkflowRun')
   end
 
+  test 'show lists the files in a folder below it' do
+    run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:nextflow_run_crate))
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select '#workflow-run-outputs tbody' do
+      # the report, then each folder followed by its files, then the execution report in the crate
+      assert_select 'tr.workflow-run-item', count: 4
+      assert_select 'tr.workflow-run-folder-part', count: 14
+      assert_select 'tr.workflow-run-item:nth-child(2) td:nth-child(1)', text: 'trimmed_reads'
+      assert_select 'tr.workflow-run-item:nth-child(2) .glyphicon-folder-open'
+      assert_select 'tr.workflow-run-item:nth-child(2) td:nth-child(2)', text: 'Trimmed reads'
+      # the folder in the crate has no URL, and isn't itself registered
+      assert_select 'tr.workflow-run-item:nth-child(2) a', count: 0
+      assert_select 'tr.workflow-run-item:nth-child(2) td:last-child', text: ''
+      assert_select 'tr:nth-child(3).workflow-run-folder-part td:nth-child(2)', text: 'sample1_1.trimmed.fastq'
+      assert_select 'tr:nth-child(3).workflow-run-folder-part td:nth-child(1)', text: ''
+      assert_select 'tr:nth-child(3).workflow-run-folder-part td:nth-child(4)', text: '219 Bytes'
+      assert_select 'tr:nth-child(3).workflow-run-folder-part td:last-child', text: 'Being registered'
+      # a file in the crate that isn't in a folder
+      assert_select 'tr.workflow-run-item:last-child td:nth-child(2)', text: 'Nextflow execution report'
+      assert_select 'tr.workflow-run-item:last-child td:last-child', text: 'Being registered'
+    end
+  end
+
+  test 'show links the files in the crate to their DataFiles once registered' do
+    run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:nextflow_run_crate))
+    run.register_data_files
+    data_file = run.output_data_files.detect { |df| df.title == 'sample1.fastp.json' }
+
+    get :show, params: { id: run }
+
+    assert_response :success
+    assert_select '#workflow-run-outputs tbody' do
+      assert_select 'a[href=?]', data_file_path(data_file), text: 'sample1.fastp.json'
+    end
+  end
+
   test 'show a failed run' do
     run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:provenance_run_crate))
 
@@ -363,6 +402,21 @@ class WorkflowRunsControllerTest < ActionController::TestCase
     get :manage, params: { id: run }
 
     assert_response :success
+  end
+
+  test 'destroy deletes the DataFiles the run registered' do
+    run = FactoryBot.create(:workflow_run, contributor: @person, projects: @person.projects,
+                                           content_blob: FactoryBot.build(:nextflow_run_crate))
+    run.register_data_files
+    data_files = run.data_files.to_a
+    assert_equal 17, data_files.length
+    login_as(@person)
+
+    assert_difference('DataFile.count', -17) do
+      delete :destroy, params: { id: run }
+    end
+    assert_redirected_to workflow_runs_path
+    refute data_files.any? { |df| DataFile.exists?(df.id) }
   end
 
   test 'destroy' do

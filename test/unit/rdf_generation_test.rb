@@ -365,6 +365,19 @@ class RDFGenerationTest < ActiveSupport::TestCase
     assert_empty graph.query([output.rdf_resource, nil, nil]).to_a
   end
 
+  test "workflow run rdf says DataFiles from files in the crate are the same as the files' IRIs in the crate" do
+    run = FactoryBot.create(:public_workflow_run, content_blob: FactoryBot.build(:nextflow_run_crate))
+    run.register_data_files
+    data_file = run.output_data_files.detect { |df| df.title == 'sample1.fastp.json' }
+
+    graph = parse_rdf(WorkflowRun.find(run.id).to_rdf)
+    file = RDF::URI("#{run.rdf_seek_id}/crate/results/fastp/sample1.fastp.json")
+    assert graph.has_statement?(RDF::Statement(data_file.rdf_resource, RDF::URI('https://schema.org/sameAs'), file))
+    # the IRI is the one the crate's own statements are about
+    assert graph.has_statement?(RDF::Statement(file, RDF::URI('https://schema.org/name'),
+                                               RDF::Literal('sample1.fastp.json')))
+  end
+
   test 'workflow run rdf without a workflow' do
     run = FactoryBot.create(:public_workflow_run, workflow: nil)
 

@@ -460,42 +460,67 @@ Each step is reviewed before the next. Steps 1 to 8 are done.
 
 > **Status: done** in step 7.
 
-When a run is registered, each input and output file the crate references by URL is registered as a DataFile, and
-linked to the run.
+When a run is registered, each of its input and output files, whether the crate references it by URL or holds it, is
+registered as a DataFile, and linked to the run. The DataFiles the run registered are deleted with it.
 
 ### Which files
 
-- Each `File` in the main action's `object` (inputs) and `result` (outputs) with an `http` or `https` URL, as read
-  by the extractor's `inputs` and `outputs` (`WorkflowRun#registrable_files`).
-- `PropertyValue`s, folders (`Dataset`s) and other non-file values aren't registered. They are shown on the run's
-  page. A parameter value that happens to be a URL, such as a path given to the workflow as a string, isn't a file
-  either.
-- A file with no URL, such as one inside the crate, isn't registered.
+- Each `File` in the main action's `object` (inputs) and `result` (outputs) with an `http` or `https` URL, or that is
+  in the crate's zip, as read by the extractor's `inputs` and `outputs` (`WorkflowRun#registrable_files`). A file is
+  in the crate if its `@id` is a relative path, with no `..` taking it outside the crate, and the zip has a file at
+  that path.
+- **Folders:** a `Dataset` input or output is a folder. It isn't registered itself, but the files it lists in
+  `hasPart` are, with the folder's parameter, as are those in folders within it, up to three levels deep. On the run's
+  page, a folder is linked to its URL if it has one, and the files and folders in it are listed below it, indented.
+- `PropertyValue`s and other values that aren't files aren't registered. They are shown on the run's page. A
+  parameter value that happens to be a URL, such as a path given to the workflow as a string, isn't a file either.
+- A file with neither a URL nor a file in the zip isn't registered.
 
 ### The DataFiles
 
-- **Content:** a `ContentBlob` with the file's URL, the crate's `encodingFormat` as its content type, and the last
-  part of the URL's path as its filename. It is treated like any DataFile registered by URL: SEEK asks the URL for
-  its size when the blob is saved, and caches small files if remote files are cached (`cache_remote_files`).
+- **Content of a file referenced by URL:** a `ContentBlob` with the file's URL, the crate's `encodingFormat` as its
+  content type, and the last part of the URL's path as its filename. It is treated like any DataFile registered by
+  URL: SEEK asks the URL for its size when the blob is saved, and caches small files if remote files are cached
+  (`cache_remote_files`).
+- **Content of a file in the crate:** a `ContentBlob` holding a copy of the file, read out of the zip
+  (`WorkflowRunExtractor#read_crate_file`, up to 100 MB), with the last part of its path as its filename. The
+  file is stored twice, in the crate and in the DataFile.
 - **Metadata:** the file's name from the crate as the title. The description names the run, and the parameter, for
-  example `Input of the workflow run "…", for its input_file parameter.` The run's projects and contributor, and a
-  copy of its sharing policy, are used, so the files are shared as the run is.
+  example `Input of the workflow run "…", for its input_file parameter.` The run's projects and contributor are used,
+  and a copy of its sharing policy, with copies of its permissions (`Policy#deep_copy`). The files are shared as the
+  run is when they are registered, and each can be shared differently afterwards.
 - **Files already registered:** a DataFile the contributor can view whose content has the same URL is linked
   instead of registering a new one (`WorkflowRun#data_file_for_url`). Two runs of the same data, by people who can
-  see each other's DataFiles, share them.
+  see each other's DataFiles, share them. A file in the crate is always registered anew, as it is the run's own.
 - **Failures:** a file that can't be registered is logged and left out, and the others are still registered.
 
 ### Linking runs to DataFiles
 
 - **A join table**, `workflow_run_data_files` (`WorkflowRunDataFile`), with `workflow_run_id`, `data_file_id`,
-  `direction` (`input` or `output`) and `parameter` (the `FormalParameter`'s name, if the crate gives one).
+  `direction` (`input` or `output`), `parameter` (the `FormalParameter`'s name, if the crate gives one),
+  `registered` (whether the run registered the DataFile, rather than linking one that existed) and `crate_file` (the
+  `@id` of the file in the crate, for a file in the crate).
 - **Associations:** `WorkflowRun#data_files`, `#input_data_files` and `#output_data_files`, and
   `DataFile#workflow_runs`. Runs and DataFiles appear in each other's related items, with index pages nested under
   each other.
 - **On the run's page:** the inputs and outputs tables have a column for each file's DataFile: a link, "Hidden item"
   if the user can't see it, "Being registered" while the job is queued or running, or "Not registered".
-- **In the knowledge graph:** a DataFile's IRI is its SEEK URL, but the crate uses the file's own URL. The run's RDF
-  copy says `<data file> schema:sameAs <file url>` for each of its public DataFiles, so the two can be joined.
+- **In the knowledge graph:** a DataFile's IRI is its SEEK URL, but the crate uses the file's own URL, or for a file
+  in the crate, its IRI under `<run url>/crate/`. The run's RDF copy says `<data file> schema:sameAs <file>` for each
+  of its public DataFiles, so the two can be joined.
+
+### Deleting a run
+
+The DataFiles a run registered (`registered` in the join table) are deleted with it, by the user deleting the run.
+Some are kept:
+
+- a DataFile that existed already, and was only linked to the run;
+- one another run is also linked to, as two runs of the same data can share a DataFile;
+- one the user can't delete, for example because its sharing has been changed since, or because it is now in an
+  assay (`DataFile#can_delete?`).
+
+A DataFile kept because another run shares it isn't deleted when that run is deleted either, as that run didn't
+register it.
 
 ### When it happens
 

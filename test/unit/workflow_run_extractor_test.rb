@@ -101,6 +101,50 @@ class WorkflowRunExtractorTest < ActiveSupport::TestCase
     assert_equal 'A crate', Seek::WorkflowRunExtractor.new(zip).title
   end
 
+  test 'reads the files listed in folders' do
+    extractor = Seek::WorkflowRunExtractor.new(fixture_path('nextflow-run.crate.zip'))
+    assert extractor.valid?
+
+    report, trimmed, fastqc, execution_report = extractor.outputs
+    refute report[:folder]
+    assert_nil report[:parts]
+    assert_nil report[:url]
+    assert_equal 'results/multiqc/multiqc_report.html', report[:crate_file]
+
+    assert trimmed[:folder]
+    assert_equal 'Trimmed reads', trimmed[:name]
+    assert_equal 'trimmed_reads', trimmed[:parameter]
+    assert_nil trimmed[:url]
+    assert_nil trimmed[:crate_file]
+    assert_equal 6, trimmed[:parts].length
+    part = trimmed[:parts].first
+    assert_equal 'sample1_1.trimmed.fastq', part[:name]
+    assert_equal 'File', part[:type]
+    assert_equal 'results/fastp/sample1_1.trimmed.fastq', part[:crate_file]
+    assert_equal 'text/plain', part[:encoding_format]
+    assert_equal 219, part[:content_size]
+    refute part[:folder]
+
+    assert_equal 8, fastqc[:parts].length
+    assert_equal 'execution_report.html', execution_report[:crate_file]
+
+    # the inputs are referenced by URL
+    assert_equal 'https://data.example.org/fastq-qc/run-2026-12-01/samplesheet.csv', extractor.inputs.first[:url]
+    assert_nil extractor.inputs.first[:crate_file]
+  end
+
+  test 'reads a file out of the crate' do
+    extractor = Seek::WorkflowRunExtractor.new(fixture_path('nextflow-run.crate.zip'))
+    content = extractor.read_crate_file('results/fastp/sample1.fastp.json')
+    assert_equal 'sample1', JSON.parse(content)['sample']
+
+    # only files in the crate can be read
+    ['../ro-crate-metadata.json', '/etc/passwd', 'https://example.com/a.txt', 'results/nothing.txt',
+     'results/fastp/'].each do |id|
+      assert_raises(Seek::WorkflowRunExtractor::Error, id) { extractor.read_crate_file(id) }
+    end
+  end
+
   test 'rejects files that are not run crates' do
     {
       'no-action.crate.zip' => "The RO-Crate doesn't describe a run: it has no CreateAction.",

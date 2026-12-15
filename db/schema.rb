@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_14_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_15_120000) do
   create_table "activity_logs", id: :integer, force: :cascade do |t|
     t.string "action"
     t.string "format"
@@ -2521,6 +2521,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_120000) do
     t.string "parameter"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "registered", default: false, null: false
+    t.text "crate_file"
     t.index ["data_file_id", "workflow_run_id"], name: "index_workflow_run_data_files_on_data_file"
     t.index ["workflow_run_id", "data_file_id"], name: "index_workflow_run_data_files_on_run"
   end

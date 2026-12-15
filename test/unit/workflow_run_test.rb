@@ -227,6 +227,29 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_nil run.workflow_run_data_files.first.parameter
   end
 
+  test "the files in a folder are registered, with the folder's parameter, but not the folder" do
+    run = FactoryBot.create(:workflow_run, content_blob: FactoryBot.build(:nextflow_run_crate))
+    outputs = run.registrable_files.select { |direction, _| direction == 'output' }.map(&:last)
+    # the MultiQC report, the 6 and 8 files in the two folders, and the execution report
+    assert_equal 16, outputs.length
+    refute outputs.any? { |item| item[:folder] }
+    fastp = outputs.select { |item| item[:crate_file].to_s.start_with?('results/fastp/') }
+    assert_equal 6, fastp.length
+    assert_equal ['trimmed_reads'], fastp.map { |item| item[:parameter] }.uniq
+
+    run.register_data_files
+    data_file = run.output_data_files.detect { |df| df.title == 'sample1.fastp.json' }
+    assert data_file
+    link = run.workflow_run_data_files.find_by(data_file: data_file)
+    assert_equal 'trimmed_reads', link.parameter
+    assert_equal 'results/fastp/sample1.fastp.json', link.crate_file
+    assert link.registered
+    assert_equal 16, run.output_data_files.count
+
+    assert_includes run.run_search_terms, 'sample2_R2_fastqc.html'
+    assert_includes run.run_search_terms, 'FastQC reports'
+  end
+
   test 'registers the files as DataFiles' do
     run = FactoryBot.create(:public_workflow_run)
     assert_equal [%w[input https://example.com/data/input.txt], %w[output https://example.com/data/output.txt]],
@@ -258,6 +281,88 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_no_difference(['DataFile.count', 'WorkflowRunDataFile.count']) do
       run.register_data_files
     end
+  end
+
+  test 'files in the crate are registered with their content' do
+    run = FactoryBot.create(:workflow_run, content_blob: FactoryBot.build(:nextflow_run_crate))
+    run.register_data_files
+
+    data_file = run.output_data_files.detect { |df| df.title == 'sample1.fastp.json' }
+    blob = data_file.content_blob
+    assert_nil blob.url
+    assert blob.file_exists?
+    assert_equal 'sample1', JSON.parse(File.read(blob.filepath))['sample']
+    assert_equal 'sample1.fastp.json', blob.original_filename
+    assert_equal 'application/json', blob.content_type
+    assert_equal "Output of the workflow run \"#{run.title}\", for its trimmed_reads parameter.", data_file.description
+
+    report = run.output_data_files.detect { |df| df.title == 'Nextflow execution report' }
+    assert_equal 'execution_report.html', report.content_blob.original_filename
+    assert_equal "Output of the workflow run \"#{run.title}\".", report.description
+
+    # the input, the samplesheet referenced by URL, is registered too
+    assert_equal 1, run.input_data_files.count
+    assert run.input_data_files.all? { |df| df.content_blob.url.present? }
+
+    # registering again changes nothing
+    assert_no_difference(['DataFile.count', 'WorkflowRunDataFile.count']) do
+      run.register_data_files
+    end
+  end
+
+  test "registered DataFiles have a copy of the run's sharing policy" do
+    person = FactoryBot.create(:person)
+    run = FactoryBot.create(:workflow_run,
+                            policy: FactoryBot.create(:private_policy,
+                                                      permissions: [FactoryBot.build(:edit_permission,
+                                                                                     contributor: person)]))
+    run.register_data_files
+
+    run.data_files.each do |data_file|
+      refute_equal run.policy.id, data_file.policy.id
+      assert_equal run.policy.access_type, data_file.policy.access_type
+      assert_equal [[person, Policy::EDITING]], data_file.policy.permissions.map { |p| [p.contributor, p.access_type] }
+      refute_equal run.policy.permissions.first.id, data_file.policy.permissions.first.id
+      assert data_file.can_edit?(person.user)
+      refute data_file.can_view?(nil)
+    end
+  end
+
+  test 'the DataFiles the run registered are deleted with it' do
+    run = FactoryBot.create(:workflow_run)
+    run.register_data_files
+    registered = run.data_files.to_a
+    assert_equal 2, registered.length
+
+    # a DataFile that already existed is only linked, so it is kept
+    existing = FactoryBot.create(:data_file, contributor: run.contributor, projects: run.projects,
+                                             content_blob: FactoryBot.create(:url_content_blob,
+                                                                             url: 'https://example.com/elsewhere.txt'))
+    run.workflow_run_data_files.create!(data_file: existing, direction: 'input', parameter: 'other')
+
+    # one also used by another run is kept
+    other_run = FactoryBot.create(:workflow_run, contributor: run.contributor, projects: run.projects)
+    other_run.workflow_run_data_files.create!(data_file: registered.first, direction: 'input', parameter: 'x')
+
+    assert_difference('DataFile.count', -1) do
+      disable_authorization_checks { run.destroy }
+    end
+    refute DataFile.exists?(registered.last.id)
+    assert DataFile.exists?(registered.first.id)
+    assert DataFile.exists?(existing.id)
+  end
+
+  test "registered DataFiles are only deleted with the run if the user can delete them" do
+    run = FactoryBot.create(:workflow_run)
+    run.register_data_files
+    # someone else can manage the run, but not the DataFiles, whose policies were copied before
+    other = FactoryBot.create(:person)
+    run.policy.permissions.create!(contributor: other, access_type: Policy::MANAGING)
+
+    assert_no_difference('DataFile.count') do
+      User.with_current_user(other.user) { run.destroy }
+    end
+    assert run.destroyed?
   end
 
   test 'a DataFile the contributor can see with the same URL is linked rather than registered again' do
