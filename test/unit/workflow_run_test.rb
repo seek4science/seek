@@ -300,8 +300,8 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_equal 'execution_report.html', report.content_blob.original_filename
     assert_equal "Output of the workflow run \"#{run.title}\".", report.description
 
-    # the input, the samplesheet referenced by URL, is registered too
-    assert_equal 1, run.input_data_files.count
+    # the inputs, the samplesheet and the FASTQ files it lists, referenced by URL, are registered too
+    assert_equal 5, run.input_data_files.count
     assert run.input_data_files.all? { |df| df.content_blob.url.present? }
 
     # registering again changes nothing

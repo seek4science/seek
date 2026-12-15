@@ -409,10 +409,10 @@ class WorkflowRunsControllerTest < ActionController::TestCase
                                            content_blob: FactoryBot.build(:nextflow_run_crate))
     run.register_data_files
     data_files = run.data_files.to_a
-    assert_equal 17, data_files.length
+    assert_equal 21, data_files.length
     login_as(@person)
 
-    assert_difference('DataFile.count', -17) do
+    assert_difference('DataFile.count', -21) do
       delete :destroy, params: { id: run }
     end
     assert_redirected_to workflow_runs_path

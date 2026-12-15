@@ -128,9 +128,16 @@ class WorkflowRunExtractorTest < ActiveSupport::TestCase
     assert_equal 8, fastqc[:parts].length
     assert_equal 'execution_report.html', execution_report[:crate_file]
 
-    # the inputs are referenced by URL
-    assert_equal 'https://data.example.org/fastq-qc/run-2026-12-01/samplesheet.csv', extractor.inputs.first[:url]
-    assert_nil extractor.inputs.first[:crate_file]
+    # the input files are referenced by URL: the samplesheet, and the FASTQ files it lists, which have no parameter
+    sheet, *reads = extractor.inputs.select { |item| item[:type] == 'File' }
+    assert_equal 'https://data.example.org/fastq-qc/run-2026-12-01/samplesheet.csv', sheet[:url]
+    assert_equal 'input', sheet[:parameter]
+    assert_nil sheet[:crate_file]
+    assert_nil sheet[:parts]
+    assert_equal %w[sample1_R1.fastq.gz sample1_R2.fastq.gz sample2_R1.fastq.gz sample2_R2.fastq.gz],
+                 reads.map { |item| item[:name] }
+    assert_equal 'https://data.example.org/fastq-qc/run-2026-12-01/reads/sample1_R1.fastq.gz', reads.first[:url]
+    assert_nil reads.first[:parameter]
   end
 
   test 'reads a file out of the crate' do

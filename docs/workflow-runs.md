@@ -417,6 +417,13 @@ Add these to `test/fixtures/files/workflow_runs/`:
 These were written for SEEK rather than taken from the WRROC examples, so there is no licence to check. Their input
 and output files are referenced by `https://example.com/data/` URLs, and not included.
 
+Added later, as fuller examples:
+
+- `nextflow-workflow.crate.zip` and `nextflow-run.crate.zip`: a Nextflow pipeline, and a Provenance Run Crate of a run
+  of it, with input files referenced by URL, output files and folders in the crate, and its steps. See
+  [`example-run-crate.md`](example-run-crate.md).
+- `kevins-example.crate.zip`: a real run of a Nextflow pipeline on Seqera Platform, with only its metadata file.
+
 ## 9. Open questions
 
 - Are the linking statements in [section 7](#linking-the-run-into-the-graph) acceptable while runs have no
