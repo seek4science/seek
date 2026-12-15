@@ -1,6 +1,6 @@
 # Registers the input and output files of a workflow run as DataFiles, and links them to the run.
 class WorkflowRunDataFilesJob < TaskJob
-  queue_as QueueNames::DEFAULT
+  queue_as QueueNames::DATAFILES
 
   def perform(workflow_run)
     workflow_run.register_data_files

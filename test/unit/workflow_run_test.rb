@@ -206,7 +206,7 @@ class WorkflowRunTest < ActiveSupport::TestCase
     assert_includes WorkflowRun.available_filters, :started_at
   end
   test 'registering a run queues the registration of its files' do
-    assert_enqueued_with(job: WorkflowRunDataFilesJob) do
+    assert_enqueued_with(job: WorkflowRunDataFilesJob, queue: QueueNames::DATAFILES) do
       FactoryBot.create(:workflow_run)
     end
   end
