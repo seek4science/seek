@@ -84,6 +84,26 @@ class SampleControlledVocabsControllerTest < ActionController::TestCase
     assert_equal %w(goldfish guppy), cv.labels
   end
 
+  test 'create with configured OLS source' do
+    login_as(FactoryBot.create(:project_administrator))
+    with_config_value(:ols_sources, "Local OLS | http://ols.local/ols4\n") do
+      post :create, params: { sample_controlled_vocab: { title: 'neuroscience terms',
+                                                         ols_source_url: 'http://ols.local/ols4',
+                                                         source_ontology: 'neuro' } }
+    end
+
+    assert_redirected_to sample_controlled_vocab_path(assigns(:sample_controlled_vocab))
+    assert_equal 'http://ols.local/ols4', assigns(:sample_controlled_vocab).ols_source_url
+  end
+
+  test 'OLS ontology choices reject unconfigured source' do
+    login_as(FactoryBot.create(:project_administrator))
+    get :ols_ontology_choices, params: { ols_source_url: 'http://attacker.example/ols4' }
+
+    assert_response :unprocessable_entity
+    assert_equal 'The selected OLS source is not configured', response.parsed_body['error']
+  end
+
   test 'login required for create' do
     assert_no_difference('SampleControlledVocab.count') do
       assert_no_difference('SampleControlledVocabTerm.count') do

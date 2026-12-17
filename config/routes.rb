@@ -759,6 +759,7 @@ SEEK::Application.routes.draw do
     collection do
       get :typeahead
       get :fetch_ols_terms_html
+      get :ols_ontology_choices
     end
   end
 

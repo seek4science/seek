@@ -61,6 +61,18 @@ class SampleControlledVocabTest < ActiveSupport::TestCase
     assert_equal 'http://purl.obolibrary.org/obo/GO_0090395, http://purl.obolibrary.org/obo/GO_0085035', vocab.ols_root_term_uris
   end
 
+  test 'validate configured OLS source URL' do
+    with_config_value(:ols_sources, "Local OLS | http://ols.local/ols4\n") do
+      vocab = SampleControlledVocab.new(title: 'local ontology', ols_source_url: 'http://ols.local/ols4/')
+      assert vocab.valid?
+      assert_equal 'http://ols.local/ols4', vocab.ols_source_url
+
+      vocab.ols_source_url = 'http://unconfigured.local/ols4'
+      refute vocab.valid?
+      assert_includes vocab.errors[:ols_source_url], 'is not a configured OLS source'
+    end
+  end
+
   test 'validate unique key' do
     User.with_current_user(FactoryBot.create(:project_administrator).user) do
       SampleControlledVocab.create(title: 'no key')
