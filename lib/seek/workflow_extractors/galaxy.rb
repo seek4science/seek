@@ -1,4 +1,4 @@
-require 'open4'
+require 'open3'
 
 module Seek
   module WorkflowExtractors
@@ -15,12 +15,9 @@ module Seek
         f.write(galaxy_string)
         f.rewind
         cf = Tempfile.new('cwl')
-        err = ''
         cmd = Seek::Util.python_exec('-m', 'gxformat2.abstract', f.path, cf.path)
-        status = Open4.popen4(*cmd) do |_pid, _stdin, _stdout, stderr|
-          err = stderr.read.strip
-          stderr.close
-        end
+        _out, err, status = Open3.capture3(*cmd)
+        err = err.strip
         cf.rewind
         if status.success?
           metadata.merge!(Seek::WorkflowExtractors::CWL.new(cf).metadata)
