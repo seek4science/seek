@@ -74,6 +74,10 @@ module Seek
         end
       rescue OpenURI::HTTPError => error
         raise DownloadException.new("Problem fetching data from remote site - response code #{error.io.status[0]}, url:#{url}")
+      rescue SocketError
+        raise DownloadException.new("Problem fetching data from remote site - couldn't connect, url:#{url}")
+      rescue Timeout::Error
+        raise DownloadException.new("Problem fetching data from remote site - timeout, url:#{url}")
       end
     end
 

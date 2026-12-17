@@ -1,5 +1,5 @@
 module Seek
   module Roles
-    class UnknownRoleException < Exception; end
+    class UnknownRoleException < StandardError; end
   end
 end

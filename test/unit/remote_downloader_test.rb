@@ -6,7 +6,7 @@ class RemoteDownloaderTest < ActiveSupport::TestCase
     @downloader = Seek::RemoteDownloader.new
   end
 
-  def test_caching
+  test 'caching' do
     res = @downloader.get_remote_data('http://mockedlocation.com/a-file.txt', '', '')
     assert_not_nil res[:data_tmp_path]
 
@@ -29,12 +29,42 @@ class RemoteDownloaderTest < ActiveSupport::TestCase
     assert_equal res[:content_type], res2[:content_type]
   end
 
-  def test_fetch_from_http
+  test 'fetch from http' do
     http_url = 'http://mockedlocation.com/a-file.txt'
 
     res = @downloader.get_remote_data(http_url)
     assert_not_nil res[:data_tmp_path]
     assert File.exist?(res[:data_tmp_path])
     assert_equal 'a-file.txt', res[:filename]
+  end
+
+  test 'error code' do
+    url = 'http://mockedlocation.com/404.txt'
+    stub_request(:get, url).to_return(status: 404)
+
+    exception = assert_raises(Seek::DownloadException) do
+      @downloader.get_remote_data(url)
+    end
+    assert_match(/404/, exception.message)
+  end
+
+  test 'socket error' do
+    url = 'http://mockedlocation.com/error.txt'
+    stub_request(:get, url).to_raise(SocketError)
+
+    exception = assert_raises(Seek::DownloadException) do
+      @downloader.get_remote_data(url)
+    end
+    assert_match(/couldn't connect/, exception.message)
+  end
+
+  test 'timeout' do
+    url = 'http://mockedlocation.com/timeout.txt'
+    stub_request(:get, url).to_raise(Net::OpenTimeout)
+
+    exception = assert_raises(Seek::DownloadException) do
+      @downloader.get_remote_data(url)
+    end
+    assert_match(/timeout/, exception.message)
   end
 end
