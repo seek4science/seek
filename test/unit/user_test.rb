@@ -360,6 +360,14 @@ class UserTest < ActiveSupport::TestCase
     assert_equal identity.user, from_oidc_token(signed_oidc_token)
   end
 
+  test 'from_oidc_token finds the user of the oldest identity when a subject is held twice' do
+    oldest = FactoryBot.create(:oidc_identity, uid: 'oidc-subject-1')
+    duplicate = FactoryBot.build(:oidc_identity, uid: 'oidc-subject-1')
+    duplicate.save!(validate: false)
+
+    assert_equal oldest.user, from_oidc_token(signed_oidc_token)
+  end
+
   test 'from_oidc_token does not create a user for an unknown subject' do
     log = capture_log { assert_nil from_oidc_token(signed_oidc_token) }
 

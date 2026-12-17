@@ -322,7 +322,8 @@ class User < ApplicationRecord
     return nil if claims.nil?
 
     subject = claims['sub'].to_s
-    user = Identity.find_by(provider: Seek::OIDC::AccessTokenVerifier::PROVIDER, uid: subject)&.user
+    # The oldest identity wins, as it does for a browser login, should a subject ever be held twice.
+    user = Identity.where(provider: Seek::OIDC::AccessTokenVerifier::PROVIDER, uid: subject).order(:id).first&.user
     if user.nil?
       Rails.logger.info("OpenID Connect access token accepted for subject '#{subject}', " \
                         "which is not linked to a #{Seek::Config.instance_name} user")
