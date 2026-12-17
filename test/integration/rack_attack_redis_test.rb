@@ -61,7 +61,8 @@ class RackAttackRedisTest < ActionDispatch::IntegrationTest
     assert_equal LIMIT + 1, store.read(counter_key).to_i
     ttl = store.__getobj__.redis.with { |redis| redis.ttl("#{Seek::RackAttackStore::NAMESPACE}:#{counter_key}") }
     assert ttl.positive?, "expected the counter to expire, got a TTL of #{ttl}"
-    assert ttl <= PERIOD.to_i
+    # Rack::Attack sets the expiry to the time left in the period + 1 second (see Rack::Attack::Cache#key_and_expiry)
+    assert_operator ttl, :<=, PERIOD.to_i + 1, "expected a TTL of at most #{PERIOD.to_i + 1}, got #{ttl}"
   end
 
   test 'a second store against the same redis sees the count, so instances share a limit' do
