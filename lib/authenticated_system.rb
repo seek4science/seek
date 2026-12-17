@@ -6,14 +6,27 @@ module AuthenticatedSystem
     !!current_user
   end
 
-  # Accesses the current user from the session.
+  # Accesses the current user, from the session or the request's credentials.
   # Future calls avoid the database because nil is not equal to false.
+  #
+  # A request carrying a token in its Authorization header is authenticated by that token alone: the
+  # session is neither read nor written, so an expired or revoked token is not rescued by a session
+  # cookie that an earlier request with the token created.
   def current_user
-    if defined? @current_user
-      @current_user
+    return @current_user if defined? @current_user
+
+    if token_authorization?
+      request.session_options[:skip] = true
+      @current_user = (user_from_doorkeeper || user_from_oidc_token || user_from_api_token)
     else
       self.current_user = (user_from_session || user_from_doorkeeper || user_from_basic_auth || user_from_cookie || user_from_oidc_token || user_from_api_token)
     end
+  end
+
+  # Whether the Authorization header uses a token scheme (Bearer or Token), which a browser never sends of
+  # its own accord.
+  def token_authorization?
+    request.authorization.to_s.match?(/\A(Bearer|Token)\s/i)
   end
 
   # Store the given user id in the session.

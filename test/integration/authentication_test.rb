@@ -43,7 +43,25 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     get document_path(@document), headers: { 'Authorization' => token_auth(@token) }
 
     assert_response :success
+    assert_nil session[:user_id]
+    assert_no_session_cookie
+  end
+
+  test 'authenticate using API token with the Bearer scheme' do
+    get document_path(@document), headers: { 'Authorization' => bearer_auth(@token) }
+
+    assert_response :success
+    assert_nil session[:user_id]
+    assert_no_session_cookie
+  end
+
+  test 'a request with an API token is not authenticated by its session' do
+    post '/session', params: { login: 'my-user', password: 'my-password' }
     assert_equal @user.id, session[:user_id]
+
+    get document_path(@document), headers: { 'Authorization' => token_auth('not-a-valid-token') }
+
+    assert_response :forbidden
   end
 
   test 'authenticate using session' do
@@ -102,7 +120,37 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
+    assert_nil session[:user_id]
+    assert_no_session_cookie
+  end
+
+  test 'an OIDC access token does not leave a session that outlives it' do
+    @user.identities.create!(provider: 'oidc', uid: 'oidc-subject-1')
+
+    with_oidc_api_enabled do
+      get document_path(@document), headers: { 'Authorization' => bearer_auth(signed_oidc_token) }
+      assert_response :success
+
+      get document_path(@document)
+      assert_response :forbidden
+
+      expired = signed_oidc_token({ exp: 10.minutes.ago.to_i })
+      get document_path(@document), headers: { 'Authorization' => bearer_auth(expired) }
+      assert_response :forbidden
+    end
+  end
+
+  test 'a request with an expired OIDC access token is not authenticated by its session' do
+    @user.identities.create!(provider: 'oidc', uid: 'oidc-subject-1')
+    post '/session', params: { login: 'my-user', password: 'my-password' }
     assert_equal @user.id, session[:user_id]
+
+    with_oidc_api_enabled do
+      expired = signed_oidc_token({ exp: 10.minutes.ago.to_i })
+      get document_path(@document), headers: { 'Authorization' => bearer_auth(expired) }
+    end
+
+    assert_response :forbidden
   end
 
   test 'do not authenticate using OIDC access token when it is not enabled for the API' do
@@ -161,11 +209,15 @@ class AuthenticationTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_equal @user.id, session[:user_id]
+    assert_nil session[:user_id]
     assert_not_requested :get, "#{OIDC_ISSUER}/.well-known/openid-configuration"
   end
 
   private
+
+  def assert_no_session_cookie
+    assert_nil response.cookies['_seek_session'], 'a request authenticated by a token should not be given a session'
+  end
 
   def token_auth(token)
     "Token #{token}"
