@@ -36,5 +36,5 @@ module Zenodo
 
   end
 
-  class MissingMetadataException < Exception; end
+  class MissingMetadataException < StandardError; end
 end

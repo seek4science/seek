@@ -1,4 +1,4 @@
 module Seek
-  class DownloadException < Exception
+  class DownloadException < StandardError
   end
 end
