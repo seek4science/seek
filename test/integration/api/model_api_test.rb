@@ -48,7 +48,11 @@ class ModelApiTest < ActionDispatch::IntegrationTest
     assert pdf_blob.file_size > 0
 
     original_md5 = xml_blob.md5sum
-    put model_content_blob_path(model, xml_blob), headers: { 'Accept' => 'application/json', 'RAW_POST_DATA' => File.binread(File.join(Rails.root, 'test', 'fixtures', 'files', 'BIOMD0000000064.xml')) }
+    put model_content_blob_path(model, xml_blob), headers: {
+      'Accept' => 'application/json',
+      'RAW_POST_DATA' => File.binread(File.join(Rails.root, 'test', 'fixtures', 'files', 'BIOMD0000000064.xml')),
+      'Authorization' => write_access_auth
+    }
 
     assert_response :success
     blob = xml_blob.reload
