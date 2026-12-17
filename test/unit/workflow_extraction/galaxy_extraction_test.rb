@@ -1,4 +1,5 @@
 require 'test_helper'
+require 'minitest/mock'
 
 class GalaxyExtractionTest < ActiveSupport::TestCase
   setup do
@@ -90,5 +91,18 @@ class GalaxyExtractionTest < ActiveSupport::TestCase
     metadata = extractor.metadata
 
     assert_equal 'http://galaxy.instance/', metadata[:execution_instance_url]
+  end
+
+  test 'does not hang when Galaxy to CWL conversion writes more output than a pipe buffer holds' do
+    flood = ['sh', '-c', 'head -c 1000000 /dev/zero | tr "\\0" x; head -c 1000000 /dev/zero | tr "\\0" x >&2; exit 1']
+    wf = open_fixture_file('workflows/1-PreProcessing.ga')
+    extractor = Seek::WorkflowExtractors::Galaxy.new(wf)
+
+    metadata = Seek::Util.stub(:python_exec, flood) do
+      Timeout.timeout(30) { extractor.metadata }
+    end
+
+    assert_includes metadata[:warnings], 'Unable to convert workflow to CWL, some metadata may be missing.'
+    assert_equal '1 - read pre-processing', metadata[:title]
   end
 end

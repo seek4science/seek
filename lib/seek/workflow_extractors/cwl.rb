@@ -1,4 +1,4 @@
-require 'open4'
+require 'open3'
 require 'rest-client'
 
 module Seek
@@ -67,23 +67,17 @@ module Seek
           root_dir = tmp_dir
         end
 
-        packed_cwl_string = ''
         # cwltool will follow references to any file or URL when packing, so check them first.
         err = CWLReferenceChecker.new(path, root_dir: root_dir).unsafe_reference
         if err
           status = nil
         else
-          err = ''
           cmd = Seek::Util.python_exec('-m', 'cwltool', '--skip-schemas', '--quiet', '--enable-dev', '--non-strict',
                                        '--pack', File.absolute_path(path))
-          status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
-            while (line = stdout.gets) != nil
-              packed_cwl_string << line
-            end
-            err = stderr.read.strip
-            stdout.close
-            stderr.close
-          end
+          # capture3 drains stdout and stderr concurrently. Reading them one after the other deadlocks if cwltool
+          # fills the other pipe's buffer, e.g. with a long validation error.
+          packed_cwl_string, err, status = Open3.capture3(*cmd)
+          err = err.strip
         end
 
         if status&.success? && packed_cwl_string.length.positive?
@@ -134,16 +128,7 @@ module Seek
         wf = WorkflowInternals::Structure.new(metadata[:internals])
         Seek::WorkflowExtractors::CWLDotGenerator.new(f).write_graph(wf)
         f.rewind
-        out = ''
-        err = ''
-        Open4.open4('dot -Tsvg') do |pid, stdin, stdout, stderr|
-          stdin.puts(f.read)
-          stdin.close
-          out = stdout.read
-          err = stderr.read
-          stdout.close
-          stderr.close
-        end
+        out, err, _status = Open3.capture3('dot', '-Tsvg', stdin_data: f.read)
         Rails.logger.error(err) if err.length > 0
         out
       end
