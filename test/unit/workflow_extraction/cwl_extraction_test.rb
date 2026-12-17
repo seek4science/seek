@@ -1,4 +1,5 @@
 require 'test_helper'
+require 'minitest/mock'
 
 class CWLExtractionTest < ActiveSupport::TestCase
   setup do
@@ -169,5 +170,19 @@ class CWLExtractionTest < ActiveSupport::TestCase
 
     assert_nil extractor.send(:local_file_path, remote_entry)
     assert_equal '/crate/workflow.cwl', extractor.send(:local_file_path, ::ROCrate::Entry.new(Pathname.new('/crate/workflow.cwl')))
+  end
+
+  test 'does not hang when cwltool writes more to stderr than a pipe buffer holds' do
+    # Simulates cwltool failing validation with a long error, as happens with some Galaxy workflows converted to CWL.
+    flood_stderr = ['sh', '-c', 'head -c 1000000 /dev/zero | tr "\\0" x >&2; exit 1']
+    wf = open_fixture_file('workflows/rp2-to-rp2path-packed.cwl')
+    extractor = Seek::WorkflowExtractors::CWL.new(wf)
+
+    metadata = Seek::Util.stub(:python_exec, flood_stderr) do
+      Timeout.timeout(30) { extractor.metadata }
+    end
+
+    # Falls back to parsing the given CWL
+    assert_equal 5, metadata[:internals][:inputs].length
   end
 end
