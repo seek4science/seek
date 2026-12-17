@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300">
+  <rect width="600" height="300" fill="#f5f5f5"/>
+  <text x="300" y="140" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="26" fill="#a94442">Sorry, this image could not be displayed</text>
+  <text x="300" y="180" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="16" fill="#666666">The file may be corrupt, or is not a supported image format.</text>
+</svg>

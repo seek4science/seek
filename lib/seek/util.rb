@@ -191,8 +191,8 @@ module Seek
       @_routes ||= Rails.application.routes.url_helpers
     end
 
-    def self.python_exec(cmd)
-      "python#{python_version} #{cmd}"
+    def self.python_exec(*args)
+      ["python#{python_version}", *args.map(&:to_s)]
     end
 
     def self.python_version
@@ -205,6 +205,15 @@ module Seek
       c
     end
 
+    # Would the given archive entry path end up outside the given directory when extracted? (Guards against zip-slip.)
+    def self.unsafe_path?(directory, path)
+      directory = Pathname(directory)
+      dest = directory.join(path)
+      dest.expand_path.relative_path_from(directory.expand_path).each_filename.first == '..'
+    rescue ArgumentError # Handle unjoinable paths, e.g. on different drives.
+      true
+    end
+
     # Safely unzips a given file to the given destination directory.
     # Optionally yields each entry in the zip file to the given block.
     def self.unzip(file, destination, &block)
@@ -213,13 +222,7 @@ module Seek
         zipfile.each do |entry|
           next if entry.name_is_directory?
           dest = directory.join(entry.name)
-          # Guard against zip-slip attacks.
-          begin
-            unsafe = dest.expand_path.relative_path_from(directory.expand_path).each_filename.first == '..'
-          rescue ArgumentError # Handle unjoinable paths, e.g. on different drives.
-            unsafe = true
-          end
-          raise "Unsafe path in zip entry: #{entry.name}" if unsafe
+          raise "Unsafe path in zip entry: #{entry.name}" if unsafe_path?(directory, entry.name)
 
           unless ::File.exist?(dest)
             FileUtils::mkdir_p(::File.dirname(dest))

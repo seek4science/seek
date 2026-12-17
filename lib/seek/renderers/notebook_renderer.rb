@@ -34,7 +34,11 @@ module Seek
         mathjax_path = asset_path('assets/mathjax.js', skip_pipeline: true)
         out = ''
         err = ''
-        status = Open4.popen4(Seek::Util.python_exec("-m nbconvert --log-level WARN --to html #{f.path} --template lab --stdout --HTMLExporter.mathjax_url=#{mathjax_path} --HTMLExporter.require_js_url=#{require_path}")) do |_pid, _stdin, stdout, stderr|
+        cmd = Seek::Util.python_exec('-m', 'nbconvert', '--log-level', 'WARN', '--to', 'html', f.path,
+                                     '--template', 'lab', '--stdout',
+                                     "--HTMLExporter.mathjax_url=#{mathjax_path}",
+                                     "--HTMLExporter.require_js_url=#{require_path}")
+        status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
           while (line = stdout.gets) != nil
             out << line
           end

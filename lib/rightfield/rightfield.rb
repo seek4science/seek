@@ -5,13 +5,14 @@ module Rightfield
   module Rightfield
     JAR_PATH = File.dirname(__FILE__) + '/rightfield-bin.jar'
 
+    # Commands are returned as argv arrays so they are run without a shell.
     def invoke_rdf_command(datafile)
       id = rdf_resource_uri(datafile)
-      "java -jar #{JAR_PATH} -export -format rdf -id #{id} #{datafile.content_blob.filepath}"
+      ['java', '-jar', JAR_PATH.to_s, '-export', '-format', 'rdf', '-id', id.to_s, datafile.content_blob.filepath.to_s]
     end
 
     def invoke_csv_command(datafile)
-      "java -jar #{JAR_PATH} -export -format csv #{datafile.content_blob.filepath}"
+      ['java', '-jar', JAR_PATH.to_s, '-export', '-format', 'csv', datafile.content_blob.filepath.to_s]
     end
 
     def rdf_resource_uri(datafile)
@@ -24,13 +25,17 @@ module Rightfield
 
         output = ''
 
-        status = Open4.popen4(cmd) do |_pid, _stdin, stdout, stderr|
-          while (line = stdout.gets) != nil
-            output << line
-          end
-          stdout.close
+        begin
+          status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
+            while (line = stdout.gets) != nil
+              output << line
+            end
+            stdout.close
 
-          stderr.close
+            stderr.close
+          end
+        rescue SystemCallError => e # e.g. java executable not found
+          raise Exception, e.message
         end
 
         if status.to_i != 0
@@ -48,13 +53,17 @@ module Rightfield
 
         output = ''
 
-        status = Open4.popen4(cmd) do |_pid, _stdin, stdout, stderr|
-          while (line = stdout.gets) != nil
-            output << line
-          end
-          stdout.close
+        begin
+          status = Open4.popen4(*cmd) do |_pid, _stdin, stdout, stderr|
+            while (line = stdout.gets) != nil
+              output << line
+            end
+            stdout.close
 
-          stderr.close
+            stderr.close
+          end
+        rescue SystemCallError => e # e.g. java executable not found
+          raise Exception, e.message
         end
 
         if status.to_i != 0

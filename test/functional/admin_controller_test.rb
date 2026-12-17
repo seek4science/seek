@@ -41,6 +41,51 @@ class AdminControllerTest < ActionController::TestCase
     assert_nil flash[:error]
   end
 
+  test 'admin can regenerate all rdf' do
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, true) do
+      assert_enqueued_with(job: RdfRegenerateAllJob) do
+        post :regenerate_rdf
+      end
+    end
+
+    assert_redirected_to admin_path
+    assert_nil flash[:error]
+    refute_nil flash[:notice]
+  end
+
+  test 'cannot regenerate all rdf without a triple store' do
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, false) do
+      assert_no_enqueued_jobs(only: RdfRegenerateAllJob) do
+        post :regenerate_rdf
+      end
+    end
+
+    assert_redirected_to admin_path
+    refute_nil flash[:error]
+  end
+
+  test 'regenerate all rdf button only shown with a triple store' do
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, true) do
+      get :index
+    end
+    assert_select '#regenerate-rdf', count: 1
+
+    Seek::Rdf::RdfRepository.instance.stub(:configured?, false) do
+      get :index
+    end
+    assert_select '#regenerate-rdf', count: 0
+  end
+
+  test 'non admin cannot regenerate all rdf' do
+    login_as(FactoryBot.create(:user))
+
+    assert_no_enqueued_jobs(only: RdfRegenerateAllJob) do
+      post :regenerate_rdf
+    end
+
+    refute_nil flash[:error]
+  end
+
   test 'none admin not get registration form' do
     login_as FactoryBot.create(:user)
     get :registration_form

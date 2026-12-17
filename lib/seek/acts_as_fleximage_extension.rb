@@ -2,6 +2,9 @@ module Seek
   module ActsAsFleximageExtension
     MAX_SIZE = 1500
     STANDARD_SIZE = 900
+    # shown in place of a resized image when the original can't be read
+    IMAGE_UNAVAILABLE_FILENAME = 'image_unavailable.svg'.freeze
+    IMAGE_UNAVAILABLE_PATH = Rails.root.join('app', 'assets', 'images', IMAGE_UNAVAILABLE_FILENAME).to_s
 
     def self.included(mod)
       mod.extend(ClassMethods)
@@ -14,18 +17,25 @@ module Seek
     end
 
     module InstanceMethods
+      # Returns true if a resized copy is available in the cache, or false if the image could not be read
       def resize_image(size = STANDARD_SIZE)
         size = filter_size size
-        unless cache_exists?(size) # look in file system cache before attempting db access
-          # resize (keeping image side ratio), encode and cache the picture
-          operate do |image|
-            Rails.logger.info "resizing to #{size}"
-            image.resize size, upsample: true
-            image_binary = image.image.to_blob
-            # cache data
-            cache_data!(image_binary, size)
-          end
+        return true if cache_exists?(size) # look in file system cache before attempting db access
+
+        # resize (keeping image side ratio), encode and cache the picture
+        operate do |image|
+          Rails.logger.info "resizing to #{size}"
+          image.resize size, upsample: true
+          image_binary = image.image.to_blob
+          # cache data
+          cache_data!(image_binary, size)
         end
+        true
+      rescue Fleximage::Model::MasterImageNotFound
+        raise # a missing file is a problem with the filestore, rather than the image, so should be reported
+      rescue Magick::ImageMagickError, RuntimeError => e # RMagick raises RuntimeError when no image can be read
+        Rails.logger.warn "Unable to resize image for #{self.class.name} #{id}: #{e.message}"
+        false
       end
 
       # caches data (where size = #{size}x#{size})

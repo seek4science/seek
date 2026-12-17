@@ -185,6 +185,7 @@ SEEK::Application.routes.draw do
       post :update_imprint_setting
       post :clear_failed_jobs
       post :clear_cache
+      post :regenerate_rdf
     end
     concerns :has_dashboard, controller: :stats
   end
@@ -303,7 +304,6 @@ SEEK::Application.routes.draw do
       get :register
       get :current
       get :is_this_you
-      get :get_work_group
       post :userless_project_selected_ajax
       post :bulk_destroy
     end

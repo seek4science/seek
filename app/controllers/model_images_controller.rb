@@ -2,19 +2,25 @@ class ModelImagesController < ApplicationController
   before_action :find_model_image_auth
 
   def show
+    path = @model_image.file_path
+    type = 'image/png'
     if params[:size]
       size = if params[:size] == 'large'
                ModelImage::LARGE_SIZE
              else
                params[:size]
              end
-      @model_image.resize_image(size)
+      if @model_image.resize_image(size)
+        path = @model_image.full_cache_path(size)
+      else
+        path = Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH
+        type = 'image/svg+xml'
+      end
     end
 
     respond_to do |format|
       format.html do
-        path = size ? @model_image.full_cache_path(size) : @model_image.file_path
-        send_file(path, type: 'image/png', disposition: 'inline')
+        send_file(path, type: type, disposition: 'inline')
         headers['Content-Length'] = File.size(path).to_s
       end
     end

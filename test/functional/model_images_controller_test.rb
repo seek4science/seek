@@ -24,6 +24,15 @@ class ModelImagesControllerTest < ActionController::TestCase
     assert_equal expected_size, @response.header['Content-Length']
   end
 
+  test 'shows image unavailable placeholder if model image cannot be read' do
+    model = FactoryBot.create(:model_with_image, policy: FactoryBot.create(:public_policy))
+    File.binwrite(model.model_image.file_path, "%PDF-1.4\n%corrupt - not a valid image or PDF\n")
+    get :show, params: { model_id: model.id, id: model.model_image.id, size: '10x10' }
+    assert_response :success
+    assert_equal 'image/svg+xml', @response.media_type
+    assert_equal File.binread(Seek::ActsAsFleximageExtension::IMAGE_UNAVAILABLE_PATH), @response.body
+  end
+
   test 'model_image is authorised by model' do
     model = FactoryBot.create(:model_with_image, policy: FactoryBot.create(:private_policy))
     get :show, params: { model_id: model.id, id: model.model_image.id }

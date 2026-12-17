@@ -1,4 +1,5 @@
 require 'test_helper'
+require 'open3'
 
 class InvestigationTest < ActiveSupport::TestCase
 
@@ -74,8 +75,9 @@ class InvestigationTest < ActiveSupport::TestCase
     t << json
     t.close
 
-    result = `#{Seek::Util.python_exec("script/check-isa.py #{t.path}")}`
+    result, status = Open3.capture2(*Seek::Util.python_exec('script/check-isa.py', t.path))
 
+    assert status.success?, 'check-isa.py failed to run'
     assert result.blank?, "check-isa.py result was not blank, returned: #{result}"
   end
 

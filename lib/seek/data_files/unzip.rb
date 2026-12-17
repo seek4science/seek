@@ -57,7 +57,13 @@ module Seek
         end
   
         def unzip_7z(tmp_dir)
-          SevenZipRuby::Reader.open_file(content_blob.filepath).extract_all(tmp_dir)
+          SevenZipRuby::Reader.open_file(content_blob.filepath) do |reader|
+            # Protect against zip-slip
+            unsafe = reader.entries.detect { |entry| Seek::Util.unsafe_path?(tmp_dir, entry.path) }
+            raise "Unsafe path in 7z entry: #{unsafe.path}" if unsafe
+
+            reader.extract_all(tmp_dir)
+          end
         end
 
         def find_unzipped_datafiles(tmp_dir)

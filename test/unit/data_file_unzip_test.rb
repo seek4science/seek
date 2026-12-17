@@ -62,6 +62,38 @@ class UnzipDataFileTest < ActiveSupport::TestCase
     end
   end
 
+  test 'does not unzip .7z datafile with entries outside the target directory' do
+    User.with_current_user @person.user do
+      data_file = FactoryBot.create :data_file, content_blob: FactoryBot.create(:sevenz_unsafe_path_content_blob),
+                                    policy: FactoryBot.create(:private_policy), contributor: @person
+      Dir.mktmpdir do |base|
+        target = File.join(base, 'a', 'b')
+        FileUtils.mkdir_p(File.dirname(target))
+
+        error = assert_raises(RuntimeError) { data_file.unzip(target) }
+
+        assert_equal 'Unsafe path in 7z entry: ../../unzip_7z_escape.txt', error.message
+        refute File.exist?(File.join(base, 'unzip_7z_escape.txt'))
+        assert_empty Dir.children(target)
+      end
+    end
+  end
+
+  test 'does not unzip .7z datafile with absolute entries' do
+    User.with_current_user @person.user do
+      data_file = FactoryBot.create :data_file, content_blob: FactoryBot.create(:sevenz_absolute_path_content_blob),
+                                    policy: FactoryBot.create(:private_policy), contributor: @person
+      payload_path = File.join('/tmp', 'seven_zip_absolute_path_poc.txt')
+      refute File.exist?(payload_path)
+      Dir.mktmpdir do |target|
+        error = assert_raises(RuntimeError) { data_file.unzip(target) }
+
+        assert_equal 'Unsafe path in 7z entry: /tmp/seven_zip_absolute_path_poc.txt', error.message
+        refute File.exist?(payload_path)
+      end
+    end
+  end
+
   test 'unzip .tar datafile' do
     User.with_current_user @person.user do
       data_file = FactoryBot.create :data_file, content_blob: FactoryBot.create(:tar_folder_content_blob),
