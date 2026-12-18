@@ -253,13 +253,20 @@ module WorkflowExtraction
   end
 
   def ro_crate_zip
+    path = ro_crate_path
     ro_crate do |crate|
-      path = ro_crate_path
-      File.delete(path) if File.exist?(path)
-      ROCrate::Writer.new(crate).write_zip(path)
+      # Write to a uniquely-named temp file in the same directory, then atomically rename it over the final path.
+      # This avoids a race where concurrent requests for the same crate delete or read a partially-written file.
+      tmp_path = "#{path}.#{Process.pid}.#{SecureRandom.hex(8)}.tmp"
+      begin
+        ROCrate::Writer.new(crate).write_zip(tmp_path)
+        File.rename(tmp_path, path)
+      ensure
+        FileUtils.rm_f(tmp_path)
+      end
     end
 
-    ro_crate_path
+    path
   end
 
   def ro_crate_identifier
