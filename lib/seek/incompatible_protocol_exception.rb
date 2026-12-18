@@ -1,4 +1,4 @@
 module Seek
-  class IncompatibleProtocolException < Exception
+  class IncompatibleProtocolException < StandardError
   end
 end

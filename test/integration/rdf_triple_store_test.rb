@@ -1,15 +1,14 @@
 require 'test_helper'
 require 'minitest/mock'
-require 'triple_store_test_helper'
 
 class RdfTripleStoreTest < ActionDispatch::IntegrationTest
-  include TripleStoreTestHelper
 
   def setup
     @repository = Seek::Rdf::RdfRepository.instance
     @project = FactoryBot.create(:project, title: 'Test for RDF storage')
     skip('these tests need a configured triple store setup') unless @repository.configured?
-    
+
+    @repository.clear_all
     @private_graph = RDF::URI.new @repository.get_configuration.private_graph
     @public_graph = RDF::URI.new @repository.get_configuration.public_graph
 
@@ -18,7 +17,7 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
 
   def teardown
     unless @subject.nil?
-      clear_triple_store(@repository)
+      @repository.clear_all
 
       @project.delete_rdf_file
     end
@@ -40,6 +39,93 @@ class RdfTripleStoreTest < ActionDispatch::IntegrationTest
   test 'configured for send' do
     assert @repository.configured?
     assert @project.rdf_repository_configured?
+  end
+
+  test 'clear all' do
+    sop = FactoryBot.create(:sop, policy: FactoryBot.create(:public_policy))
+    @repository.send_rdf(@project)
+    @repository.send_rdf(sop)
+
+    q = @repository.query.select.where(%i[s p o]).from(@public_graph)
+    refute_empty @repository.select(q)
+    item_graphs = @repository.item_graph_uris
+    assert_equal item_graphs.uniq, item_graphs
+    assert_includes item_graphs, @repository.item_graph_uri(@project)
+    assert_includes item_graphs, @repository.item_graph_uri(sop)
+
+    @repository.clear_all
+
+    graphs = [@private_graph, @public_graph, @repository.item_index_graph_uri,
+              @repository.item_graph_uri(@project), @repository.item_graph_uri(sop)]
+    graphs.each do |graph|
+      q = @repository.query.select.where(%i[s p o]).from(graph)
+      assert_empty @repository.select(q), "#{graph} should be empty"
+    end
+    assert_empty @repository.item_graph_uris
+
+    sop.delete_rdf_file
+  end
+
+  test 'clear all in batches' do
+    sops = FactoryBot.create_list(:sop, 2, policy: FactoryBot.create(:public_policy))
+    items = [@project] + sops
+    items.each { |item| @repository.send_rdf(item) }
+    assert_equal 1, @repository.item_graph_uris(limit: 1).count
+    assert_equal items.count, @repository.item_graph_uris.count
+
+    @repository.clear_all(batch_size: 1)
+
+    assert_empty @repository.item_graph_uris
+    items.each do |item|
+      q = @repository.query.select.where(%i[s p o]).from(@repository.item_graph_uri(item))
+      assert_empty @repository.select(q), "#{item.class.name} item graph should be empty"
+    end
+    [@private_graph, @public_graph].each do |graph|
+      q = @repository.query.select.where(%i[s p o]).from(graph)
+      assert_empty @repository.select(q), "#{graph} should be empty"
+    end
+
+    sops.each(&:delete_rdf_file)
+  end
+
+  test 'clear all empties the public and private graphs in batches, including statements no item graph holds' do
+    @repository.send_rdf(@project)
+    legacy = (1..5).map do |i|
+      RDF::Statement.new(RDF::URI("http://example.org/legacy/#{i}"), RDF::Vocab::DC.title, "legacy #{i}")
+    end
+    triples = legacy.map { |statement| RDF::NTriples::Writer.serialize(statement) }.join
+    @repository.update("INSERT DATA { GRAPH #{@public_graph.to_base} { #{triples} } }")
+
+    # each graph is emptied 2 statements at a time
+    expected_batches = [@private_graph, @public_graph].sum do |graph|
+      @repository.select(@repository.query.select.where(%i[s p o]).from(graph)).count.fdiv(2).ceil
+    end
+
+    batches = 0
+    delete_batch_operation = @repository.method(:delete_batch_operation)
+    counting_delete = lambda do |*args|
+      batches += 1
+      delete_batch_operation.call(*args)
+    end
+    @repository.stub(:delete_batch_operation, counting_delete) do
+      @repository.clear_all(statement_batch_size: 2)
+    end
+
+    assert_equal expected_batches, batches
+    [@private_graph, @public_graph].each do |graph|
+      q = @repository.query.select.where(%i[s p o]).from(graph)
+      assert_empty @repository.select(q), "#{graph} should be empty"
+    end
+  end
+
+  test 'clear all raises if item graphs cannot be removed from the index' do
+    @repository.send_rdf(@project)
+
+    # nothing is removed, so the same item graphs are listed again
+    @repository.stub(:execute_operations, nil) do
+      error = assert_raises(RuntimeError) { @repository.clear_all(batch_size: 1) }
+      assert_match(/Unable to remove item graphs/, error.message)
+    end
   end
 
   test 'send to store' do

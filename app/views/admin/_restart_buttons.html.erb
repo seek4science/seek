@@ -12,6 +12,22 @@
       </p>
     </div>
   </div>
+  <% if Seek::Rdf::RdfRepository.instance.configured? %>
+    <div class="row">
+      <div class="col-sm-8">
+        <p>
+          The RDF for each item is generated, and sent to the triple store, whenever the item changes. After changing how
+          the RDF is generated, or pointing <%= Seek::Config.instance_name -%> at a new triple store, the RDF for all
+          items can be regenerated in the background with this button. <%= Seek::Config.instance_name -%>'s graphs in
+          the triple store are cleared first. Only the graphs currently configured are cleared, so if the graph names
+          have been changed, the graphs with the old names must be removed from the triple store by hand.
+          <%= button_to('Regenerate all RDF', regenerate_rdf_admin_path,
+                        class: 'btn btn-danger', id: 'regenerate-rdf',
+                        data: { confirm: 'Are you sure you want to clear the triple store and regenerate the RDF for all items?', disable_with: 'Queuing...' }) %>
+        </p>
+      </div>
+    </div>
+  <% end %>
   <% unless using_docker? %>
     <div class="row">
       <div class="col-sm-8">
