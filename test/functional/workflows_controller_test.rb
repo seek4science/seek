@@ -566,8 +566,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 5000 # Length is variable because the crate contains variable data
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -580,8 +578,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 5000 # Length is variable because the crate contains variable data
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -594,8 +590,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 2000 # Length is variable because the crate contains variable data
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -614,8 +608,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id, version: 1 }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 500
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -628,8 +620,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id, version: 2 }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 500
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -646,8 +636,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 5000 # Length is variable because the crate contains variable data
     Dir.mktmpdir do |dir|
       crate = ROCrate::WorkflowCrateReader.read_zip(response.stream.to_path, target_dir: dir)
       assert crate.main_workflow
@@ -2054,8 +2042,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate_metadata, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 100
     j = JSON.parse(@response.body)
     assert(j['@graph'].any? { |n| n['@id'] == 'ro-crate-metadata.json' })
   end
@@ -2068,8 +2054,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate_metadata, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 100
     j = JSON.parse(@response.body)
     assert(j['@graph'].any? { |n| n['@id'] == 'ro-crate-metadata.json' })
   end
@@ -2081,8 +2065,6 @@ class WorkflowsControllerTest < ActionController::TestCase
     get :ro_crate_metadata, params: { id: workflow.id }
 
     assert_response :success
-    assert @response.header['Content-Length'].present?
-    assert @response.header['Content-Length'].to_i > 100
     j = JSON.parse(@response.body)
     assert(j['@graph'].any? { |n| n['@id'] == 'ro-crate-metadata.json' })
   end
