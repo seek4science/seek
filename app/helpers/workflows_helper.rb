@@ -1,14 +1,15 @@
 module WorkflowsHelper
   def port_types(port)
-    return content_tag(:span, 'n/a', class: 'none_text') if port.type.nil?
-    port_type_description(port.type)
+    return content_tag(:span, 'n/a', class: 'none_text') if port.type.blank?
+    port_type_description(port.type, optional: port.optional?)
   end
 
-  def port_type_description(types)
+  def port_type_description(types, optional: false)
     types = [types] unless types.is_a?(Array)
 
     html = ''
     classes = ['workflow-port-type']
+    classes << 'optional' if optional
 
     actual_types = 0
     types.each do |type|

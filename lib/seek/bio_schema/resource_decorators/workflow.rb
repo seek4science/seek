@@ -9,6 +9,22 @@ module Seek
         FORMALPARAMETER_TYPE = 'https://bioschemas.org/terms/FormalParameter'.freeze
         INPUT_PROPERTY = 'https://bioschemas.org/terms/input'.freeze
         OUTPUT_PROPERTY = 'https://bioschemas.org/terms/output'.freeze
+        # The additionalType of a FormalParameter for each CWL type, using the type names of Workflow RO-Crate
+        CWL_ADDITIONAL_TYPES = {
+          'string' => 'Text',
+          'int' => 'Integer',
+          'long' => 'Integer',
+          'float' => 'Float',
+          'double' => 'Float',
+          'boolean' => 'Boolean',
+          'File' => 'File',
+          'stdout' => 'File',
+          'stderr' => 'File',
+          'Directory' => 'Dataset',
+          'Any' => 'DataType',
+          'enum' => 'Text',
+          'record' => 'PropertyValue'
+        }.freeze
 
         associated_items docs_and_sops: %i[documents sops]
 
@@ -77,13 +93,43 @@ module Seek
                       'dummy'
                     end
           properties.collect do |property|
+            additional_type = additional_type(property.type)
             {
               "@type": 'FormalParameter',
               "@id": ROCrate::ContextualEntity.format_local_id("#{wf_name}-#{group_name}-#{property.id}"),
-              name: property.name || property.id,
+              name: property.name.presence || property.nice_id,
+              description: description_text(property.description),
+              additionalType: additional_type,
+              valueRequired: (!property.optional? if group_name == 'inputs' && additional_type),
               "dct:conformsTo": { '@id' => FORMALPARAMETER_PROFILE }
-            }
+            }.compact
           end
+        end
+
+        # A CWL doc can be a string or a list of strings. Anything else, such as an unresolved `$include`, is ignored.
+        def description_text(doc)
+          doc = doc.join("\n") if doc.is_a?(Array) && doc.all?(String)
+          doc.presence if doc.is_a?(String)
+        end
+
+        # The additionalType for the types of a port: a single type, a list when there is a choice of types, or nil if
+        # none are known. An array is described by the types of its items.
+        def additional_type(types)
+          additional_types = cwl_additional_types(types)
+          additional_types.length > 1 ? additional_types : additional_types.first
+        end
+
+        def cwl_additional_types(types)
+          Array.wrap(types).flat_map do |type|
+            type = { 'type' => type } if type.is_a?(String)
+            next [] unless type.is_a?(Hash)
+
+            if type['type'] == 'array'
+              cwl_additional_types(type['items'])
+            else
+              Array(CWL_ADDITIONAL_TYPES[type['type']])
+            end
+          end.uniq
         end
       end
     end

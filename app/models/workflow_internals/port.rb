@@ -12,14 +12,20 @@ module WorkflowInternals
 
     def type
       if @type.is_a?(Array)
-        @type.without('null')
+        @type.reject { |t| null_type?(t) }
       else
         @type
       end
     end
 
     def optional?
-      @type.is_a?(Array) && @type.include?('null')
+      @type.is_a?(Array) && @type.any? { |t| null_type?(t) }
+    end
+
+    private
+
+    def null_type?(type)
+      type == 'null' || (type.is_a?(Hash) && type['type'] == 'null')
     end
   end
 end
