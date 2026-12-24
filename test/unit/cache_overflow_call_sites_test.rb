@@ -18,7 +18,7 @@ class CacheOverflowCallSitesTest < ActiveSupport::TestCase
     'lib/seek/renderers/notebook_renderer.rb' => /Rails\.cache\.fetch\("notebook-.*expires_in:/,
     'lib/seek/ontologies/ontology_reader.rb' => /Rails\.cache\.fetch\(cache_key, expires_in:/,
     'lib/ebi/ols_client.rb' => [/Rails\.cache\.fetch\(key, expires_in:/,
-                                /Rails\.cache\.fetch\('ebi_ontology_options', expires_in:/]
+                                /Rails\.cache\.fetch\("ols_ontology_options_.*expires_in:/]
   }.freeze
 
   test 'known large-item cache call sites still pass expires_in' do

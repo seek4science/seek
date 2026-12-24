@@ -18,6 +18,9 @@ class SampleControlledVocab < ApplicationRecord
   validates :title, presence: true, uniqueness: true
   validates :key, uniqueness: { allow_blank: true }
   validate :validate_ols_root_term_uris
+  validate :validate_ols_source_url
+
+  before_save :clear_ols_source_url_without_ontology
 
   accepts_nested_attributes_for :sample_controlled_vocab_terms, allow_destroy: true
   accepts_nested_attributes_for :repository_standard, reject_if: :check_repository_standard
@@ -72,6 +75,20 @@ class SampleControlledVocab < ApplicationRecord
     self.ols_root_term_uris = uris.join(', ')
   end
 
+  def validate_ols_source_url
+    return if ols_source_url.blank?
+    normalized_source_url = Ebi::OlsClient.normalize_base_url(ols_source_url)
+    self.ols_source_url = normalized_source_url
+    return if persisted? && normalized_source_url == attribute_in_database(:ols_source_url)
+    return if persisted? && attribute_in_database(:ols_source_url).blank? &&
+              normalized_source_url == Ebi::OlsClient::ROOT_URL
+    return if Ebi::OlsClient.source_url_configured?(normalized_source_url)
+
+    errors.add(:ols_source_url, 'is not a configured OLS source')
+  rescue ArgumentError => e
+    errors.add(:ols_source_url, e.message)
+  end
+
   # updates the vocab and terms from a json file created with rake seek_dev:dump_controlled_vocab
   def update_from_json_dump(json, delete_removed)
     # find and attach the ids for those that exist
@@ -103,6 +120,10 @@ class SampleControlledVocab < ApplicationRecord
   end
 
   private
+
+  def clear_ols_source_url_without_ontology
+    self.ols_source_url = nil if source_ontology.blank?
+  end
 
   def update_sample_type_templates(_term)
     sample_types.each(&:queue_template_generation) unless new_record?

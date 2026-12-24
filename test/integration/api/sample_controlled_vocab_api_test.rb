@@ -26,4 +26,45 @@ class SampleControlledVocabApiTest < ActionDispatch::IntegrationTest
     refute @sample_controlled_vocab.can_delete?
     @sample_controlled_vocab
   end
+
+  test 'create with configured OLS source via API' do
+    source_url = 'http://ols.local/ols4'
+    payload = {
+      data: {
+        type: 'sample_controlled_vocabs',
+        attributes: {
+          title: 'API Neuro Vocab',
+          source_ontology: 'neuro',
+          ols_source_url: "#{source_url}/",
+          sample_controlled_vocab_terms_attributes: [{ label: 'Neuron', iri: 'http://neuro.local/term/1' }]
+        }
+      }
+    }
+
+    with_config_value(:ols_sources, "Local OLS | #{source_url}\n") do
+      post '/sample_controlled_vocabs.json', params: payload, as: :json
+    end
+
+    assert_response :created
+    assert_equal source_url, response.parsed_body.dig('data', 'attributes', 'ols_source_url')
+  end
+
+  test 'reject unconfigured OLS source via API' do
+    payload = {
+      data: {
+        type: 'sample_controlled_vocabs',
+        attributes: {
+          title: 'API Bad Source Vocab',
+          source_ontology: 'neuro',
+          ols_source_url: 'http://attacker.example/ols4'
+        }
+      }
+    }
+
+    with_config_value(:ols_sources, "EBI OLS4 | #{Ebi::OlsClient::ROOT_URL}\n") do
+      post '/sample_controlled_vocabs.json', params: payload, as: :json
+    end
+
+    assert_response :unprocessable_entity
+  end
 end

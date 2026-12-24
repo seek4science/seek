@@ -153,21 +153,36 @@ module SamplesHelper
   end
 
   def select_cv_source_ontology(sample_controlled_vocab)
-    ontology_choices = Ebi::OlsClient.ontology_choices
-    local_options = ontology_choices.collect do |choice|
-      { id: choice[1], text: choice[0] }
-    end
     existing = []
     if sample_controlled_vocab.source_ontology
-      label = ontology_choices.select do |choice|
-        choice[1] == sample_controlled_vocab.source_ontology
-      end.first.try(:[], 0)
-      existing = [OpenStruct.new({ id: sample_controlled_vocab.source_ontology, title: label })]
+      existing = [OpenStruct.new({ id: sample_controlled_vocab.source_ontology,
+                                   title: sample_controlled_vocab.source_ontology })]
     end
     placeholder = 'Select or Search, or leave blank for No Ontology'
-    objects_input 'sample_controlled_vocab[source_ontology]', existing, { typeahead: { values: local_options },
+    objects_input 'sample_controlled_vocab[source_ontology]', existing, { typeahead: { values: [] },
                                                                           placeholder: placeholder,
                                                                           multiple: false }
+  end
+
+  def select_cv_ols_source(sample_controlled_vocab)
+    sources = Ebi::OlsClient.sources
+    selected_url = cv_ols_source_url(sample_controlled_vocab)
+    unless sources.any? { |source| source[:base_url] == selected_url }
+      sources << { name: 'Previously selected source (not configured)', base_url: selected_url }
+    end
+    options = options_for_select(sources.map { |source| [source[:name], source[:base_url]] }, selected_url)
+
+    select_tag 'sample_controlled_vocab[ols_source_url]', options,
+               id: 'sample_controlled_vocab_ols_source_url', class: 'form-control'
+  end
+
+  def cv_ols_source_url(sample_controlled_vocab)
+    return sample_controlled_vocab.ols_source_url if sample_controlled_vocab.ols_source_url.present?
+    return Ebi::OlsClient::ROOT_URL if sample_controlled_vocab.persisted?
+
+    sources = Ebi::OlsClient.sources
+    sources.find { |source| source[:base_url] == Ebi::OlsClient::ROOT_URL }&.dig(:base_url) ||
+      sources.first[:base_url]
   end
 
   def seek_cv_attribute_display(value, attribute)
@@ -283,14 +298,14 @@ module SamplesHelper
     html.html_safe
   end
 
-  def ols_ontology_link(ols_id)
-    link = "#{Ebi::OlsClient::ROOT_URL}/ontologies/#{ols_id}"
+  def ols_ontology_link(ols_id, base_url = Ebi::OlsClient::ROOT_URL)
+    link = "#{base_url}/ontologies/#{ols_id}"
     link_to(link, link, target: :_blank)
   end
 
-  def ols_root_term_link(ols_id, term_uris)
+  def ols_root_term_link(ols_id, term_uris, base_url = Ebi::OlsClient::ROOT_URL)
     term_uris.split(',').collect(&:strip).collect do |uri|
-      ols_link = "#{Ebi::OlsClient::ROOT_URL}/ontologies/#{ols_id}/terms?iri=#{uri}"
+      ols_link = "#{base_url}/ontologies/#{ols_id}/terms?iri=#{uri}"
       link_to(uri, ols_link, target: :_blank)
     end.join(', ').html_safe
   end

@@ -84,6 +84,94 @@ class SampleControlledVocabsControllerTest < ActionController::TestCase
     assert_equal %w(goldfish guppy), cv.labels
   end
 
+  test 'create with configured OLS source' do
+    login_as(FactoryBot.create(:project_administrator))
+    with_config_value(:ols_sources, "Local OLS | http://ols.local/ols4\n") do
+      post :create, params: { sample_controlled_vocab: { title: 'neuroscience terms',
+                                                         ols_source_url: 'http://ols.local/ols4',
+                                                         source_ontology: 'neuro' } }
+    end
+
+    assert_redirected_to sample_controlled_vocab_path(assigns(:sample_controlled_vocab))
+    assert_equal 'http://ols.local/ols4', assigns(:sample_controlled_vocab).ols_source_url
+  end
+
+  test 'OLS ontology choices reject unconfigured source' do
+    login_as(FactoryBot.create(:project_administrator))
+    get :ols_ontology_choices, params: { ols_source_url: 'http://attacker.example/ols4' }
+
+    assert_response :unprocessable_entity
+    assert_equal 'The selected OLS source is not configured', response.parsed_body['error']
+  end
+
+  test 'OLS ontology choices return choices for configured source' do
+    login_as(FactoryBot.create(:project_administrator))
+    source_url = 'http://ols.local/ols4'
+    cache_key = "ols_ontology_options_#{Digest::SHA256.hexdigest(source_url)}"
+    Rails.cache.delete(cache_key)
+    body = { _embedded: { ontologies: [{ config: { title: 'Neuroscience', namespace: 'neuro' } }] } }.to_json
+    stub_request(:get, "#{source_url}/api/ontologies?size=500")
+      .to_return(body: body, status: 200, headers: { 'Content-Type' => 'application/json' })
+
+    with_config_value(:ols_sources, "Local OLS | #{source_url}\n") do
+      get :ols_ontology_choices, params: { ols_source_url: source_url }
+    end
+
+    assert_response :success
+    assert_equal [{ 'id' => 'neuro', 'text' => 'Neuroscience' }], response.parsed_body
+  end
+
+  test 'OLS ontology choices return bad gateway when custom source fails' do
+    login_as(FactoryBot.create(:project_administrator))
+    source_url = 'http://ols.local/ols4'
+    cache_key = "ols_ontology_options_#{Digest::SHA256.hexdigest(source_url)}"
+    Rails.cache.delete(cache_key)
+    stub_request(:get, "#{source_url}/api/ontologies?size=500").to_return(status: 500)
+
+    with_config_value(:ols_sources, "Local OLS | #{source_url}\n") do
+      get :ols_ontology_choices, params: { ols_source_url: source_url }
+    end
+
+    assert_response :bad_gateway
+    assert response.parsed_body['error'].present?
+  end
+
+  test 'fetch ols terms as HTML from configured custom source' do
+    login_as(FactoryBot.create(:person))
+    source_url = 'http://ols.local/ols4'
+    term_iri = 'http://neuro.local/term/1'
+    cache_key = "ols_terms_#{Digest::SHA256.hexdigest(source_url)}_neuro_#{term_iri}"
+    Rails.cache.delete(cache_key)
+    body = { iri: term_iri, ontology_name: 'neuro', label: 'Neuron', has_children: false }.to_json
+    stub_request(:get, %r{#{source_url}/api/ontologies/neuro/terms/})
+      .to_return(body: body, status: 200, headers: { 'Content-Type' => 'application/json' })
+
+    with_config_value(:ols_sources, "Local OLS | #{source_url}\n") do
+      get :fetch_ols_terms_html, params: { ols_source_url: source_url,
+                                           source_ontology_id: 'neuro',
+                                           root_uris: term_iri,
+                                           include_root_term: '1' }
+    end
+
+    assert_response :success
+    response.body = "<table>#{response.body}</table>"
+    assert_select 'tr.sample-cv-term', count: 1
+    assert_select 'input[type=hidden]#sample_controlled_vocab_sample_controlled_vocab_terms_attributes_0_label[value=?]',
+                  'Neuron'
+  end
+
+  test 'fetch ols terms as HTML rejects unconfigured source' do
+    login_as(FactoryBot.create(:person))
+
+    get :fetch_ols_terms_html, params: { ols_source_url: 'http://attacker.example/ols4',
+                                         source_ontology_id: 'neuro',
+                                         root_uris: 'http://neuro.local/term/1',
+                                         include_root_term: '1' }
+
+    assert_response :unprocessable_entity
+    assert_equal 'The selected OLS source is not configured', response.body
+  end
+
   test 'login required for create' do
     assert_no_difference('SampleControlledVocab.count') do
       assert_no_difference('SampleControlledVocabTerm.count') do

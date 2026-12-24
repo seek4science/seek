@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_02_110000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_03_100000) do
   create_table "activity_logs", id: :integer, force: :cascade do |t|
     t.string "action"
     t.string "format"
@@ -1862,6 +1862,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_02_110000) do
     t.string "ols_root_term_uris"
     t.string "short_name"
     t.string "key"
+    t.string "ols_source_url"
   end
 
   create_table "sample_resource_links", id: :integer, force: :cascade do |t|
